@@ -1,0 +1,155 @@
+---
+title: "Installing fluids in Your Python Environment"
+sidebarTitle: "Installation"
+description: "Install fluids via pip or conda. Covers optional dependencies (NumPy, SciPy, Numba, pint) and MicroPython compatibility for embedded environments."
+---
+
+fluids supports Python 3.9 and above on all major operating systems (Linux, macOS, Windows) and is available from both PyPI and conda-forge. A standard pip install is all that most users need; optional packages unlock unit-aware calculations and JIT acceleration for high-throughput workloads.
+
+## Installing fluids
+
+<Steps>
+  <Step title="Choose your package manager">
+    Select the installation method that matches your Python environment. pip works in any virtual environment or system Python; conda is recommended if you are already using an Anaconda or Miniconda distribution.
+
+    <CodeGroup>
+      ```bash pip
+      pip install fluids
+      ```
+
+      ```bash conda
+      conda install -c conda-forge fluids
+      ```
+
+      ```bash git
+      git clone git://github.com/CalebBell/fluids.git
+      cd fluids
+      pip install -e .
+      ```
+    </CodeGroup>
+  </Step>
+
+  <Step title="Verify the installation">
+    Open a Python interpreter and run a quick sanity check:
+
+    ```python
+    import fluids
+    print(fluids.__version__)  # e.g. 1.3.1
+
+    # Calculate the Darcy friction factor for turbulent pipe flow
+    fd = fluids.friction_factor(Re=1e5, eD=1e-4)
+    print(fd)  # ~0.01851
+    ```
+
+    If no `ImportError` is raised and you see a version string and a numeric friction factor, the installation is working correctly.
+  </Step>
+
+  <Step title="Install optional dependencies (recommended)">
+    Install Numba and/or pint depending on your use case. See the [Dependencies](#dependencies) section below for details on what each package enables.
+
+    ```bash
+    pip install numba   # JIT acceleration (optional)
+    pip install pint    # unit-aware calculations (optional)
+    ```
+  </Step>
+</Steps>
+
+## Dependencies
+
+### Required at install time
+
+`pyproject.toml` declares the following as hard dependencies:
+
+| Package | Minimum version | Purpose |
+|---|---|---|
+| `numpy` | ≥ 1.5.0 | Array math used in a subset of correlations |
+| `scipy` | ≥ 1.6.0 | Numerical solvers and special functions for select routines |
+
+<Note>
+  Despite being listed as install-time dependencies, most of fluids' pure-Python correlations work without NumPy or SciPy. If you are targeting MicroPython or a minimal environment, the core library loads and runs without either package — only the handful of functions that call SciPy solvers will raise `ImportError` at call time.
+</Note>
+
+### Optional but recommended
+
+<AccordionGroup>
+  <Accordion title="numba — JIT compilation and multi-threading">
+    [Numba](https://numba.pydata.org/) compiles fluids functions to native machine code on the first call. This typically yields 10–100× speedups for tight loops and enables safe multi-threading by releasing the Python GIL.
+
+    Install separately with pip:
+
+    ```bash
+    pip install numba
+    ```
+
+    Then use the compiled namespace in your code:
+
+    ```python
+    from fluids.numba import friction_factor, nearest_pipe
+    ```
+
+    <Info>
+      There is no `pip install fluids[numba]` extras shortcut. Install Numba independently after installing fluids.
+    </Info>
+  </Accordion>
+
+  <Accordion title="pint — unit-aware calculations">
+    [pint](https://pint.readthedocs.io/) enables fully unit-aware inputs and outputs through the `fluids.units` module. You can pass quantities in any consistent unit system and receive results with attached units:
+
+    ```python
+    from fluids.units import *
+    from math import pi
+
+    Q = 0.01 * u.m**3 / u.s
+    D = 5 * u.cm
+    rho = 1000 * u.kg / u.m**3
+    mu = 1e-4 * u.Pa * u.s
+
+    V = Q / (pi / 4 * D**2)
+    Re = Reynolds(V=V, D=D, rho=rho, mu=mu)
+    print(Re)  # dimensionless quantity
+    ```
+
+    Install with:
+
+    ```bash
+    pip install pint
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## MicroPython and PyPy
+
+### MicroPython
+
+The fluids core library is designed to run on [MicroPython](https://micropython.org/) for use in embedded and resource-constrained environments. No compiled extensions are required. Only the submodules that explicitly depend on NumPy or SciPy are unavailable; pure-Python correlations such as friction factors, pipe schedule lookup, fitting loss coefficients, and dimensionless numbers all work without modification.
+
+```python
+# MicroPython — works on RP2040, ESP32, and similar boards
+import fluids
+fd = fluids.friction_factor(Re=1e4, eD=5e-4)
+print(fd)
+```
+
+### PyPy3
+
+fluids officially targets PyPy3 and is regularly tested against it. Running under PyPy3 instead of CPython provides a **6–12× speedup** for most methods with zero code changes — no special import or configuration is needed.
+
+```bash
+# Install under PyPy3
+pypy3 -m pip install fluids
+
+# Run your script under PyPy3
+pypy3 my_calculation.py
+```
+
+<Tip>
+  For computationally intensive work on CPython, Numba typically outperforms PyPy3 because it compiles to native CPU instructions. For general scripting or when Numba is unavailable, PyPy3 is the easiest path to faster execution.
+</Tip>
+
+## Upgrading fluids
+
+```bash
+pip install --upgrade fluids
+```
+
+Check the [GitHub releases page](https://github.com/CalebBell/fluids/releases) and the project changelog for notes on breaking changes between versions.

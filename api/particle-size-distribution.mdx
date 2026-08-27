@@ -1,0 +1,378 @@
+---
+title: "Particle Size Distributions — fluids.particle_size_distribution"
+sidebarTitle: "PSD"
+description: "Reference for particle size distribution classes and PDF/CDF functions in fluids — lognormal, Rosin-Rammler, Gates-Gaudin-Schuhman, and discrete distributions with full basis conversion."
+---
+
+The `fluids.particle_size_distribution` module provides a comprehensive framework for representing, querying, and converting particle size distributions (PSDs). A PSD describes how particle mass, volume, surface area, or number count is distributed across diameter bins. The module supports both **discrete PSDs** (from sieve analysis or laser diffraction instruments) and **continuous parametric models** (lognormal, Rosin-Rammler, Gates-Gaudin-Schuhman), with automatic conversion between number, length, area, and volume/mass bases. Standard industrial sieve series (ASTM E11, ISO 3310-1) are included as built-in data.
+
+---
+
+## Discrete PSD — `ParticleSizeDistribution`
+
+The `ParticleSizeDistribution` class represents a measured distribution defined by a set of diameter bins and their associated mass (or volume, number, etc.) fractions. It converts internally to a volume/mass basis (order=3) and computes all other bases on demand.
+
+### Constructor
+
+```python
+ParticleSizeDistribution(ds, fractions, order=3, cdf=False, monotonic=True)
+```
+
+<ParamField path="ds" type="list[float]" required>
+  Diameter bin values in metres. May be the same length as `fractions` (bin midpoints), or one element longer (bin boundaries as size classes).
+</ParamField>
+
+<ParamField path="fractions" type="list[float]" required>
+  Fractional quantity in each bin. Interpreted according to `order`. If they do not sum to 1.0 and `cdf=False`, they are normalised automatically — allowing raw counts or flow rates to be passed directly.
+</ParamField>
+
+<ParamField path="order" type="int" default="3">
+  Basis of the input fractions: 0 = number, 1 = length, 2 = area, 3 = volume/mass.
+</ParamField>
+
+<ParamField path="cdf" type="bool" default="False">
+  If `True`, `fractions` is treated as a cumulative distribution (ending at 1.0) and is converted to incremental fractions automatically.
+</ParamField>
+
+<ParamField path="monotonic" type="bool" default="True">
+  When `True`, monotonic PCHIP splines are used for interpolated PDF/CDF queries; these avoid non-physical oscillations in sparse data.
+</ParamField>
+
+### Key Properties
+
+| Property | Description |
+|---|---|
+| `.fractions` | Volume/mass basis incremental fractions |
+| `.number_fractions` | Number basis incremental fractions |
+| `.area_fractions` | Surface area basis incremental fractions |
+| `.length_fractions` | Length basis incremental fractions |
+| `.fraction_cdf` | Cumulative volume/mass fractions |
+| `.number_cdf` | Cumulative number fractions |
+| `.N` | Number of bins |
+| `.vssa` | Volume-specific surface area [m²/m³] |
+
+### Key Methods
+
+**`dn(fraction, n=None)`** — returns the diameter below which `fraction` of the distribution falls (in basis `n`). For example, `dn(0.5)` gives the volume-median diameter.
+
+**`d10`, `d50`, `d90`** — shorthand properties for the 10th, 50th, and 90th percentile diameters in the distribution's default basis.
+
+**`mean_size(p, q)`** — generalized mean diameter D(p, q) per ISO 9276-2.
+
+**`pdf(d, n=None)`** — probability density function at diameter `d`.
+
+**`cdf(d, n=None)`** — cumulative distribution function at diameter `d`.
+
+**`cdf_discrete(ds, n=None)`** — CDF evaluated at a list of diameters.
+
+```python
+from fluids import ParticleSizeDistribution
+
+# Sieve analysis result: six size fractions
+ds       = [1e-5, 2e-5, 4e-5, 8e-5, 1.6e-4, 3.2e-4]
+fractions = [0.05, 0.10, 0.20, 0.30, 0.25, 0.10]
+
+psd = ParticleSizeDistribution(ds=ds, fractions=fractions)
+
+print(f'd10 = {psd.d10*1e6:.1f} µm')
+print(f'd50 = {psd.d50*1e6:.1f} µm')
+print(f'd90 = {psd.d90*1e6:.1f} µm')
+print(f'VSSA = {psd.vssa:.1f} m²/m³')
+
+# PDF and CDF at a specific size
+print(f'PDF at 40 µm  : {psd.pdf(40e-6):.1f}')
+print(f'CDF at 100 µm : {psd.cdf(100e-6):.3f}')
+```
+
+<Tip>
+Pass raw particle counts or flow rates in `fractions` — the constructor normalises them automatically when they do not sum to 1. This makes it easy to load instrument output directly without pre-processing.
+</Tip>
+
+### Number-Basis Input Example
+
+```python
+import numpy as np
+from fluids import ParticleSizeDistribution
+
+# Number-weighted data from a particle counter
+ds      = 1e-6 * np.array([240, 360, 450, 562.5, 703, 878, 1097,
+                            1371, 1713, 2141, 2676, 3345, 4181, 5226, 6532])
+numbers = [65, 119, 232, 410, 629, 849, 990, 981,
+           825, 579, 297, 111, 21, 1]
+
+# order=0 converts from number basis to volume/mass basis internally
+psd = ParticleSizeDistribution(ds=ds, fractions=numbers, order=0)
+print(psd)          # D[3,3] mean diameter shown in repr
+print(f'D[3,2] = {psd.mean_size(3, 2)*1e6:.1f} µm')
+```
+
+---
+
+## Continuous PSD Models
+
+All continuous distribution classes inherit from `ParticleSizeDistributionContinuous` and expose the same interface (`pdf`, `cdf`, `dn`, `d10`, `d50`, `d90`, `mean_size`, etc.).
+
+### `PSDLognormal`
+
+```python
+PSDLognormal(d_characteristic, s, order=3, d_min=None, d_max=None)
+```
+
+Lognormal distribution. Most commonly used model for spray droplets, ground minerals, and aerosol particles.
+
+<ParamField path="d_characteristic" type="float" required>
+  Characteristic diameter; acts as the median of the distribution in the given `order` basis [m].
+</ParamField>
+
+<ParamField path="s" type="float" required>
+  Log-standard deviation (shape parameter). Larger values indicate a wider spread. Dimensionless.
+</ParamField>
+
+<ParamField path="order" type="int" default="3">
+  Basis of `d_characteristic`: 0 = number, 3 = volume/mass.
+</ParamField>
+
+<ParamField path="d_min" type="float" default="None">
+  Lower truncation diameter [m]. If set, the distribution is renormalised over [d_min, d_max].
+</ParamField>
+
+<ParamField path="d_max" type="float" default="None">
+  Upper truncation diameter [m].
+</ParamField>
+
+```python
+from fluids import PSDLognormal
+
+psd = PSDLognormal(d_characteristic=200e-6, s=0.5)
+print(f'd50  = {psd.d50*1e6:.1f} µm')
+print(f'CDF at 100 µm: {psd.cdf(100e-6):.3f}')
+print(f'PDF at 200 µm: {psd.pdf(200e-6):.2f}')
+print(f'D[3,2] Sauter mean = {psd.mean_size(3,2)*1e6:.1f} µm')
+```
+
+---
+
+### `PSDRosinRammler`
+
+```python
+PSDRosinRammler(k, m, order=3, d_min=None, d_max=None)
+```
+
+Rosin-Rammler (also called Weibull) distribution. Widely used in grinding, crushing, and milling size characterisation. The CDF is:
+
+```
+Q(d) = 1 - exp(-(d/k)^m)
+```
+
+<ParamField path="k" type="float" required>
+  Scale parameter — related to the characteristic particle size [m].
+</ParamField>
+
+<ParamField path="m" type="float" required>
+  Shape parameter (uniformity index). Higher values give a narrower distribution.
+</ParamField>
+
+```python
+from fluids import PSDRosinRammler
+
+psd = PSDRosinRammler(k=200e-6, m=2.5)
+print(f'd50  = {psd.d50*1e6:.1f} µm')
+print(f'CDF at 150 µm: {psd.cdf(150e-6):.3f}')
+```
+
+---
+
+### `PSDGatesGaudinSchuhman`
+
+```python
+PSDGatesGaudinSchuhman(d_characteristic, m, order=3, d_min=None, d_max=None)
+```
+
+Gates-Gaudin-Schuhman (GGS) power-law model. Commonly applied to comminution (crushing and grinding) products. The CDF is:
+
+```
+Q(d) = (d / d_characteristic)^m   for d ≤ d_characteristic, else 1
+```
+
+<ParamField path="d_characteristic" type="float" required>
+  Maximum (cutoff) particle size in the distribution [m].
+</ParamField>
+
+<ParamField path="m" type="float" required>
+  Distribution modulus (slope of log-log cumulative size plot).
+</ParamField>
+
+```python
+from fluids import PSDGatesGaudinSchuhman
+
+psd = PSDGatesGaudinSchuhman(d_characteristic=1e-3, m=2.3)
+print(f'd50  = {psd.d50*1e6:.1f} µm')
+print(f'CDF at 200 µm: {psd.cdf(200e-6):.4f}')
+```
+
+---
+
+### `PSDCustom`
+
+```python
+PSDCustom(distribution, order=3.0, d_excessive=1.0, name=None,
+          d_min=None, d_max=None)
+```
+
+Wraps any scipy-compatible frozen distribution object. The `distribution` object must implement `.pdf(d)` and `.cdf(d)`.
+
+```python
+from scipy.stats import lognorm
+from fluids import PSDCustom
+
+# Use scipy's lognorm distribution
+dist = lognorm(s=0.5, scale=200e-6)
+psd = PSDCustom(dist, d_excessive=5e-3)
+print(f'd50 = {psd.d50*1e6:.1f} µm')
+```
+
+---
+
+### `PSDInterpolated`
+
+```python
+PSDInterpolated(ds, fractions, order=3, monotonic=True)
+```
+
+Constructs a continuous distribution by fitting a monotonic PCHIP spline to a set of (diameter, fraction) data points. Useful when you have cumulative distribution data from an instrument and want smooth PDF/CDF queries.
+
+```python
+from fluids import PSDInterpolated
+
+ds        = [10e-6, 25e-6, 50e-6, 100e-6, 200e-6, 400e-6]
+fractions = [0.02,  0.08,  0.20,  0.35,   0.25,   0.10]
+
+psd = PSDInterpolated(ds=ds, fractions=fractions)
+print(f'd50  = {psd.d50*1e6:.1f} µm')
+print(f'PDF at 60 µm: {psd.pdf(60e-6):.2f}')
+```
+
+---
+
+## Standalone PDF and CDF Functions
+
+These module-level functions operate on scalar diameter values and are used internally by the distribution classes. They are useful when you need raw PDF or CDF values for a given model without constructing a full distribution object.
+
+### Lognormal
+
+```python
+pdf_lognormal(d, d_characteristic, s) -> float
+cdf_lognormal(d, d_characteristic, s) -> float
+```
+
+```python
+from fluids import pdf_lognormal, cdf_lognormal
+
+d  = 1e-4   # 100 µm
+dc = 1e-5   # 10 µm characteristic diameter
+s  = 1.1
+
+print(f'PDF: {pdf_lognormal(d, dc, s):.2f}')
+print(f'CDF: {cdf_lognormal(d, dc, s):.4f}')
+```
+
+### Rosin-Rammler
+
+```python
+pdf_Rosin_Rammler(d, k, m) -> float
+cdf_Rosin_Rammler(d, k, m) -> float
+```
+
+```python
+from fluids import pdf_Rosin_Rammler, cdf_Rosin_Rammler
+
+print(f'PDF: {pdf_Rosin_Rammler(200e-6, k=200e-6, m=2.5):.2f}')
+print(f'CDF: {cdf_Rosin_Rammler(200e-6, k=200e-6, m=2.5):.4f}')
+```
+
+### Gates-Gaudin-Schuhman
+
+```python
+pdf_Gates_Gaudin_Schuhman(d, d_characteristic, m) -> float
+cdf_Gates_Gaudin_Schuhman(d, d_characteristic, m) -> float
+```
+
+```python
+from fluids import pdf_Gates_Gaudin_Schuhman, cdf_Gates_Gaudin_Schuhman
+
+print(f'PDF: {pdf_Gates_Gaudin_Schuhman(2e-4, d_characteristic=1e-3, m=2.3):.2f}')
+print(f'CDF: {cdf_Gates_Gaudin_Schuhman(2e-4, d_characteristic=1e-3, m=2.3):.4f}')
+```
+
+---
+
+## Sieve Utilities
+
+### `Sieve` Class
+
+The `Sieve` class stores specification data for a single test sieve from a standard series. Instances are pre-built and accessible via the dictionaries `ASTM_E11_sieves` and `ISO_3310_1_sieves`, keyed by their size in mm as a string.
+
+```python
+from fluids.particle_size_distribution import ASTM_E11_sieves
+
+s = ASTM_E11_sieves['0.25']   # 250 µm ASTM E11 sieve
+print(s.opening)              # 0.00025 m
+print(s.old_designation)      # 'No. 60'
+print(s.d_wire)               # typical wire diameter, m
+```
+
+Key sieve list variables include:
+
+- `ASTM_E11_sieve_list` — all ASTM E11 sieves, largest to smallest
+- `ISO_3310_1_sieve_list` — full ISO 3310-1 series
+- `ISO_3310_1_R20`, `ISO_3310_1_R20_3`, `ISO_3310_1_R40_3` — ISO sub-series
+
+### `psd_spacing`
+
+```python
+psd_spacing(d_min=None, d_max=None, pts=20, method='logarithmic') -> list[float]
+```
+
+Generates a diameter grid for use in modelling or plotting PSDs. Supported methods:
+
+| `method` value | Description |
+|---|---|
+| `'logarithmic'` | Log-spaced grid; requires `d_min` and `d_max` |
+| `'linear'` | Linearly spaced grid |
+| `'R10'`, `'R5'`, `'R20'`, … | Renard geometric series; provide only one of `d_min`/`d_max` |
+| `'ASTM E11'` | Openings from the ASTM E11 sieve series |
+| `'ISO 3310-1 R40/3'` | ISO 3310-1 R40/3 sub-series openings |
+| `'ISO 3310-1 R20'` | ISO 3310-1 R20 sub-series openings |
+| `'ISO 3310-1 R20/3'` | ISO 3310-1 R20/3 sub-series openings |
+
+<ParamField path="d_min" type="float" default="None">
+  Minimum diameter of the grid [m]. Required for logarithmic and linear methods.
+</ParamField>
+
+<ParamField path="d_max" type="float" default="None">
+  Maximum diameter of the grid [m]. Required for logarithmic and linear methods.
+</ParamField>
+
+<ParamField path="pts" type="int" default="20">
+  Number of points in the grid. Not respected for sieve-standard methods.
+</ParamField>
+
+<ParamField path="method" type="str" default="'logarithmic'">
+  Grid generation method (see table above).
+</ParamField>
+
+```python
+from fluids import psd_spacing
+
+# 20 log-spaced diameters from 1 µm to 1 mm
+grid = psd_spacing(d_min=1e-6, d_max=1e-3, pts=20)
+print([f'{d*1e6:.1f}' for d in grid])
+
+# ISO R20/3 sieve openings in a given range
+iso_grid = psd_spacing(d_min=5e-5, d_max=5e-4, method='ISO 3310-1 R20/3')
+print([f'{d*1e6:.0f} µm' for d in iso_grid])
+```
+
+<Note>
+For Renard series (e.g. `'R10'`), provide exactly **one** of `d_min` or `d_max` — providing both raises a `ValueError`. For sieve-standard methods, both bounds are required and the `pts` argument is ignored.
+</Note>

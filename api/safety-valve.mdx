@@ -1,0 +1,361 @@
+---
+title: "Safety Valve Sizing per API 520/521 — fluids.safety_valve"
+sidebarTitle: "Safety Valve"
+description: "Reference for pressure relief valve sizing in fluids.safety_valve — API 520 gas, steam, and liquid orifice area calculations, backpressure corrections, and noise estimation."
+---
+
+The `fluids.safety_valve` module implements the API Standard 520 (Part 1 — Sizing and Selection) procedures for pressure relief valves (PRVs) and safety valves across three service types: gas/vapor, steam, and liquid. Both the 7th edition (older) and 10th edition formulations are supported via an `edition` parameter. The module also includes API 521 and VDI 3732 correlations for flare tip noise estimation.
+
+## Gas Relief Valve Sizing
+
+Gas and vapor relief is the most common PRV application. The orifice area requirement depends on whether flow is critical (sonic) or subcritical.
+
+### `API520_A_g`
+
+```python
+API520_A_g(
+    m: float, T: float, Z: float, MW: float, k: float,
+    P1: float, P2: float = 101325,
+    Kd: float = 0.975, Kb: float = 1, Kc: float = 1
+) -> float
+```
+
+Calculates the minimum required relief valve orifice area for gas or vapor service. Automatically selects critical or subcritical flow based on the pressure ratio.
+
+**Critical flow formula:**
+$$A = \frac{m}{C K_d P_1 K_b K_c} \sqrt{\frac{TZ}{M}}$$
+
+**Subcritical flow formula:**
+$$A = \frac{17.9m}{F_2 K_d K_c} \sqrt{\frac{TZ}{M P_1(P_1 - P_2)}}$$
+
+<ParamField path="m" type="float" required>
+  Required mass relief rate [kg/s].
+</ParamField>
+<ParamField path="T" type="float" required>
+  Relieving temperature (inlet to valve) [K].
+</ParamField>
+<ParamField path="Z" type="float" required>
+  Gas compressibility factor at relieving conditions [-].
+</ParamField>
+<ParamField path="MW" type="float" required>
+  Molecular weight of the gas [g/mol].
+</ParamField>
+<ParamField path="k" type="float" required>
+  Isentropic heat capacity ratio Cp/Cv [-].
+</ParamField>
+<ParamField path="P1" type="float" required>
+  Upstream relieving pressure — set pressure plus allowable overpressure plus atmospheric pressure [Pa].
+</ParamField>
+<ParamField path="P2" type="float">
+  Built-up backpressure [Pa]. Default `101325` Pa (atmospheric).
+</ParamField>
+<ParamField path="Kd" type="float">
+  Effective coefficient of discharge. Use `0.975` for preliminary sizing; use `0.62` with a rupture disc. Default `0.975`.
+</ParamField>
+<ParamField path="Kb" type="float">
+  Backpressure correction factor (see `API520_B`). Default `1`.
+</ParamField>
+<ParamField path="Kc" type="float">
+  Combination correction factor for rupture disc installation. Use `0.9` if a disc is present but uncertified. Default `1`.
+</ParamField>
+
+**Returns** `A` — minimum required orifice area [m²].
+
+```python
+from fluids import API520_A_g
+
+# Example 1 from API 520 Part 1: critical flow, CO2 relief
+A = API520_A_g(
+    m=24270/3600.,  # kg/s
+    T=348.,          # K
+    Z=0.90,
+    MW=51.,          # g/mol
+    k=1.11,
+    P1=670e3,        # Pa
+    Kb=1, Kc=1
+)
+print(f'Required area: {A*1e6:.0f} mm²')
+# Required area: 3699 mm²
+
+# Select from API 526 standard sizes
+from fluids import API520_round_size
+from fluids.safety_valve import API526_letters, API526_A
+A_std = API520_round_size(A)
+letter = API526_letters[API526_A.index(A_std)]
+print(f'Selected valve: size {letter} ({A_std*1e6:.0f} mm²)')
+```
+
+## Steam Relief Valve Sizing
+
+Steam sizing uses an empirical formula with the Napier steam coefficient (KN) and a superheat correction (KSH) derived from steam property tables.
+
+### `API520_A_steam`
+
+```python
+API520_A_steam(
+    m: float, T: float, P1: float,
+    Kd: float = 0.975, Kb: float = 1, Kc: float = 1,
+    edition: str = '10E'
+) -> float
+```
+
+Calculates the minimum orifice area for a steam relief valve.
+
+$$A = \frac{190.5 m}{P_1 K_d K_b K_c K_N K_{SH}}$$
+
+<ParamField path="m" type="float" required>
+  Steam mass relief rate [kg/s].
+</ParamField>
+<ParamField path="T" type="float" required>
+  Steam temperature at the valve inlet [K].
+</ParamField>
+<ParamField path="P1" type="float" required>
+  Upstream relieving pressure [Pa].
+</ParamField>
+<ParamField path="edition" type="str">
+  API 520 edition: `'10E'` (tenth, default) or `'7E'` (seventh). The two editions use different superheat correction tables.
+</ParamField>
+
+**Returns** `A` — minimum required orifice area [m²].
+
+```python
+from fluids import API520_A_steam
+
+# 10th edition example: superheated steam
+A = API520_A_steam(
+    m=69615/3600.,   # kg/s
+    T=707.0389,      # K, superheat temperature
+    P1=12236e3,      # Pa
+    Kd=0.975, Kb=1, Kc=1,
+    edition='10E'
+)
+print(f'Required area (10E): {A*1e6:.0f} mm²')
+# Required area (10E): 1285 mm²
+
+# 7th edition for comparison
+A_7e = API520_A_steam(
+    m=69615/3600., T=592.5, P1=12236e3,
+    Kd=0.975, Kb=1, Kc=1, edition='7E'
+)
+print(f'Required area (7E):  {A_7e*1e6:.0f} mm²')
+```
+
+## Liquid Relief Valve Sizing
+
+Liquid PRVs operate in subcritical flow. The formula includes a backpressure correction (Kw) and an optional viscosity correction (Kv) for high-viscosity liquids.
+
+### `API520_A_l`
+
+```python
+API520_A_l(
+    m: float, rho: float, P1: float, P2: float, overpressure: float,
+    Kd: float = 0.65, Kc: float = 1.0,
+    Kw: float | None = None, Kv: float | None = None,
+    edition: str = '10E', mu: float | None = None
+) -> float
+```
+
+Calculates the minimum orifice area for a liquid pressure relief valve.
+
+<ParamField path="m" type="float" required>
+  Mass flow rate of liquid [kg/s].
+</ParamField>
+<ParamField path="rho" type="float" required>
+  Liquid density [kg/m³].
+</ParamField>
+<ParamField path="P1" type="float" required>
+  Upstream relieving pressure (set + overpressure allowance + atmospheric) [Pa].
+</ParamField>
+<ParamField path="P2" type="float" required>
+  Backpressure [Pa].
+</ParamField>
+<ParamField path="overpressure" type="float" required>
+  Maximum allowable overpressure as a fraction (e.g., `0.1` for 10%). Used to calculate Kw when not provided.
+</ParamField>
+<ParamField path="Kd" type="float">
+  Effective discharge coefficient for liquid service. Default `0.65`.
+</ParamField>
+<ParamField path="mu" type="float">
+  If provided and `Kv` is `None`, the viscosity correction factor Kv is automatically calculated. [Pa·s]
+</ParamField>
+
+**Returns** `A` — minimum required orifice area [m²].
+
+```python
+from fluids import API520_A_l
+
+# Water relief: 10% overpressure, 100 kg/s at 5 MPa
+A = API520_A_l(
+    m=100.0,         # kg/s
+    rho=900.0,       # kg/m³, hot water
+    P1=5.5e6,        # Pa, set (5 MPa) + 10% + 1 atm
+    P2=101325,       # Pa, atmospheric backpressure
+    overpressure=0.1
+)
+print(f'Required area: {A*1e6:.0f} mm²')
+```
+
+## Correction Factors
+
+These functions calculate the individual correction factors used in the sizing equations above.
+
+### `API520_C`
+
+```python
+API520_C(k: float) -> float
+```
+
+Calculates the gas discharge coefficient C for critical flow sizing.
+
+$$C = 0.03948 \sqrt{k \left(\frac{2}{k+1}\right)^{(k+1)/(k-1)}}$$
+
+**Returns** `C` — discharge coefficient for critical gas flow [-].
+
+### `API520_F2`
+
+```python
+API520_F2(k: float, P1: float, P2: float) -> float
+```
+
+Calculates the subcritical flow correction factor F2 for gas service.
+
+$$F_2 = \sqrt{\frac{k}{k-1} r^{2/k} \frac{1 - r^{(k-1)/k}}{1-r}}, \quad r = P_2/P_1$$
+
+### `API520_N`
+
+```python
+API520_N(P1: float) -> float
+```
+
+Calculates the Napier steam correction factor KN. Returns 1.0 for pressures below 10,339 kPa. Above that threshold:
+
+$$K_N = \frac{0.02764 P_1 - 1000}{0.03324 P_1 - 1061}$$
+
+### `API520_SH`
+
+```python
+API520_SH(T1, P1, edition='10E') -> float
+```
+
+Returns the steam superheat correction factor KSH by interpolation from the API 520 table. Superheated steam requires less area than saturated steam at the same mass flow rate because its specific volume is higher.
+
+### `API520_B`
+
+```python
+API520_B(Pset: float, Pback: float, overpressure: float = 0.1) -> float
+```
+
+Calculates the backpressure correction factor Kb for conventional spring-loaded PRVs in gas service. Applicable for overpressure of 10% or 16%.
+
+### `API520_W`
+
+```python
+API520_W(Pset: float, Pback: float) -> float
+```
+
+Calculates the backpressure correction factor Kw for balanced spring-loaded PRVs in **liquid** service. Returns 1.0 when gauge backpressure is below 15%.
+
+### `API520_Kv`
+
+```python
+API520_Kv(Re: float, edition: str = '10E') -> float
+```
+
+Calculates the viscosity correction factor Kv for liquid relief valves. Two formulas are supported:
+
+- **7th edition (7E):** $(0.9935 + 2.878/Re^{0.5} + 342.75/Re^{1.5})^{-1}$
+- **10th edition (10E):** $(1 + 170/Re)^{-0.5}$ (applicable for Re > 80)
+
+### `API520_round_size`
+
+```python
+API520_round_size(A: float) -> float
+```
+
+Rounds the calculated required orifice area up to the nearest API 526 standard valve area. Raises `ValueError` if the required area exceeds the largest standard size.
+
+```python
+from fluids import API520_C, API520_F2, API520_round_size
+from fluids.safety_valve import API526_letters, API526_A
+
+# Check critical vs. subcritical transition
+k = 1.3
+C = API520_C(k)
+F2 = API520_F2(k, P1=1e6, P2=7e5)
+print(f'C = {C:.5f}  (critical flow coefficient)')
+print(f'F2 = {F2:.4f} (subcritical correction)')
+
+# Round area to standard size
+A_calc = 3.5e-3  # m²
+A_std = API520_round_size(A_calc)
+letter = API526_letters[API526_A.index(A_std)]
+print(f'Standard valve: size {letter}, area = {A_std*1e4:.2f} cm²')
+```
+
+## Noise Estimation
+
+### `API521_noise`
+
+```python
+API521_noise(m: float, P1: float, P2: float, c: float, r: float) -> float
+```
+
+Calculates the A-weighted sound pressure level at a specified distance from a flare stack tip, per the API 521 graphical method.
+
+<ParamField path="m" type="float" required>
+  Mass flow rate of relieving fluid [kg/s].
+</ParamField>
+<ParamField path="P1" type="float" required>
+  Upstream relieving pressure [Pa].
+</ParamField>
+<ParamField path="P2" type="float" required>
+  Atmospheric pressure [Pa].
+</ParamField>
+<ParamField path="c" type="float" required>
+  Speed of sound in the fluid at the flare tip [m/s].
+</ParamField>
+<ParamField path="r" type="float" required>
+  Distance from the flare stack [m].
+</ParamField>
+
+**Returns** `L` — sound pressure level [dB(A)].
+
+### `VDI_3732_noise_ground_flare`
+
+```python
+VDI_3732_noise_ground_flare(m: float) -> float
+```
+
+Sound pressure level at the flare tip for a ground flare per VDI 3732.
+
+$$L = 100 + 15\log_{10}\left(\frac{m}{\text{tonne/hour}}\right)$$
+
+### `VDI_3732_noise_elevated_flare`
+
+```python
+VDI_3732_noise_elevated_flare(m: float) -> float
+```
+
+Sound pressure level at the flare tip for an elevated flare stack per VDI 3732.
+
+$$L = 112 + 17\log_{10}\left(\frac{m}{\text{tonne/hour}}\right)$$
+
+```python
+from fluids import API521_noise
+from fluids.safety_valve import VDI_3732_noise_ground_flare, VDI_3732_noise_elevated_flare
+
+# API 521 example
+L_api = API521_noise(m=14.6, P1=330e3, P2=101325, c=353.0, r=30)
+print(f'API 521 noise at 30 m:  {L_api:.1f} dB')
+# API 521 noise at 30 m: 113.7 dB
+
+# VDI 3732: compare ground vs. elevated flare, 3 kg/s
+L_ground   = VDI_3732_noise_ground_flare(m=3.0)
+L_elevated = VDI_3732_noise_elevated_flare(m=3.0)
+print(f'Ground flare noise:   {L_ground:.1f} dB')
+print(f'Elevated flare noise: {L_elevated:.1f} dB')
+```
+
+<Warning>
+Flare noise is a cumulative sound level at the tip and does not account for atmospheric attenuation, terrain shielding, or stack height. For community noise assessments, additional dispersion modeling is required.
+</Warning>

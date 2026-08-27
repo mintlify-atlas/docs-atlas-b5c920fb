@@ -1,0 +1,319 @@
+---
+title: "Jet Pump (Ejector) Calculations — fluids.jet_pump"
+sidebarTitle: "Jet Pump"
+description: "Reference for jet pump and ejector design functions in fluids.jet_pump — efficiency, pressure ratio, and flow ratio calculations for liquid-jet and gas-jet ejectors."
+---
+
+A jet pump (or ejector) uses a high-pressure motive (primary) fluid to entrain and accelerate a low-pressure secondary fluid through momentum exchange in a mixing chamber. The combined stream then passes through a diffuser where kinetic energy is converted back to pressure, allowing the secondary fluid to be discharged at a pressure higher than its inlet. Jet pumps have no moving parts and are widely used in vacuum systems, pumping corrosive or abrasive fluids, and process applications where a high-pressure motive stream is available. The `fluids.jet_pump` module also includes vacuum system air-leakage correlations needed to size ejector systems.
+
+## Liquid Jet Pump Design
+
+### `liquid_jet_pump`
+
+```python
+liquid_jet_pump(
+    rhop: float, rhos: float,
+    Kp: float = 0.0, Ks: float = 0.1, Km: float = 0.15, Kd: float = 0.1,
+    d_nozzle: float | None = None,
+    d_mixing: float | None = None,
+    d_diffuser: float | None = None,
+    Qp: float | None = None,
+    Qs: float | None = None,
+    P1: float | None = None,
+    P2: float | None = None,
+    P5: float | None = None,
+    nozzle_retracted: bool = True,
+    max_variations: int = 100
+) -> dict
+```
+
+Solves the full liquid jet pump model. Exactly two of the seven design variables (`d_nozzle`, `d_mixing`, `Qp`, `Qs`, `P1`, `P2`, `P5`) must be left unspecified (`None`); the function solves for them iteratively using a Newton system solver.
+
+The key dimensionless groups are:
+
+$$M = \frac{Q_s}{Q_p} \quad \text{(flow ratio / entrainment ratio)}$$
+
+$$N = \frac{P_5 - P_2}{P_1 - P_5} \quad \text{(pressure ratio)}$$
+
+$$\eta = M \cdot N = \frac{Q_s(P_5 - P_2)}{Q_p(P_1 - P_5)} \quad \text{(jet pump efficiency)}$$
+
+$$R = \frac{A_n}{A_m} = \frac{d_\text{nozzle}^2}{d_\text{mixing}^2} \quad \text{(area ratio)}$$
+
+<ParamField path="rhop" type="float" required>
+  Density of the primary (motive) fluid [kg/m³].
+</ParamField>
+<ParamField path="rhos" type="float" required>
+  Density of the secondary (entrained) fluid [kg/m³].
+</ParamField>
+<ParamField path="Kp" type="float">
+  Primary nozzle loss coefficient [-]. Default `0.0` (ideal nozzle).
+</ParamField>
+<ParamField path="Ks" type="float">
+  Secondary inlet loss coefficient [-]. Default `0.1`.
+</ParamField>
+<ParamField path="Km" type="float">
+  Mixing chamber wall friction loss coefficient [-]. Default `0.15`.
+</ParamField>
+<ParamField path="Kd" type="float">
+  Diffuser loss coefficient [-]. Default `0.1`.
+</ParamField>
+<ParamField path="d_nozzle" type="float">
+  Inside diameter of the primary fluid nozzle [m].
+</ParamField>
+<ParamField path="d_mixing" type="float">
+  Diameter of the cylindrical mixing chamber [m].
+</ParamField>
+<ParamField path="d_diffuser" type="float">
+  Diameter of the diffuser exit [m]. If `None`, assumed very large (no area change effect).
+</ParamField>
+<ParamField path="Qp" type="float">
+  Volumetric flow rate of the primary fluid [m³/s].
+</ParamField>
+<ParamField path="Qs" type="float">
+  Volumetric flow rate of the secondary fluid [m³/s].
+</ParamField>
+<ParamField path="P1" type="float">
+  Pressure of the primary fluid entering the nozzle [Pa].
+</ParamField>
+<ParamField path="P2" type="float">
+  Pressure of the secondary fluid at the ejector inlet [Pa].
+</ParamField>
+<ParamField path="P5" type="float">
+  Pressure at the diffuser exit [Pa].
+</ParamField>
+<ParamField path="nozzle_retracted" type="bool">
+  `True` if the nozzle exit is set back from the mixing throat entrance (retracted nozzle); `False` if the nozzle extends into the mixing chamber. Default `True`.
+</ParamField>
+<ParamField path="max_variations" type="int">
+  Maximum number of random initial guess variations to attempt if the primary guess fails to converge. Default `100`.
+</ParamField>
+
+**Returns** `solution` — a dict containing all computed variables including `P1`, `P2`, `P5`, `d_nozzle`, `d_mixing`, `Qp`, `Qs`, `M`, `N`, `R`, `alpha`, and `efficiency`.
+
+```python
+from fluids import liquid_jet_pump
+
+# Known geometry and secondary conditions; solve for P1 and d_nozzle
+ans = liquid_jet_pump(
+    rhop=998.,     # kg/m³, primary (water)
+    rhos=1098.,    # kg/m³, secondary (brine)
+    Km=0.186, Kd=0.12, Ks=0.11, Kp=0.04,
+    d_mixing=0.045,   # m, mixing chamber
+    Qs=0.01,          # m³/s, secondary flow
+    Qp=0.01,          # m³/s, primary flow
+    P2=133600,        # Pa, secondary inlet
+    P5=200e3,         # Pa, discharge
+    nozzle_retracted=False,
+    max_variations=10000
+)
+
+print(f"Nozzle diameter:  {ans['d_nozzle']*1000:.2f} mm")
+print(f"Primary pressure: {ans['P1']/1e3:.1f} kPa")
+print(f"Flow ratio M:     {ans['M']:.3f}")
+print(f"Pressure ratio N: {ans['N']:.4f}")
+print(f"Efficiency η:     {ans['efficiency']:.4f}  ({ans['efficiency']*100:.1f}%)")
+print(f"Area ratio R:     {ans['R']:.4f}")
+```
+
+<Note>
+The solver may not converge for all combinations of inputs. If the initial Newton solve fails, up to `max_variations` random perturbations of the initial guess are attempted. If all fail, a `ValueError` is raised. For difficult cases, try specifying additional variables to reduce the degrees of freedom.
+</Note>
+
+### `liquid_jet_pump_ancillary`
+
+```python
+liquid_jet_pump_ancillary(
+    rhop: float, rhos: float, Kp: float, Ks: float,
+    d_nozzle: float | None = None,
+    d_mixing: float | None = None,
+    Qp: float | None = None,
+    Qs: float | None = None,
+    P1: float | None = None,
+    P2: float | None = None
+) -> float
+```
+
+Solves for a single unknown variable using only the nozzle inlet energy balance (conservation of energy between the primary nozzle and the mixing chamber inlet). This is a simpler sub-model than `liquid_jet_pump` and does not require diffuser geometry.
+
+Exactly one of the six variables (`d_nozzle`, `d_mixing`, `Qp`, `Qs`, `P1`, `P2`) must be `None`; all others must be specified.
+
+**Returns** the value of the single unknown variable in SI units (m, m, m³/s, m³/s, Pa, or Pa respectively).
+
+```python
+from fluids import liquid_jet_pump_ancillary
+
+# Calculate primary inlet pressure P1
+P1 = liquid_jet_pump_ancillary(
+    rhop=998., rhos=1098.,
+    Ks=0.11, Kp=0.04,
+    P2=133600,
+    Qp=0.01, Qs=0.01,
+    d_mixing=0.045,
+    d_nozzle=0.02238
+)
+print(f'Primary inlet pressure: {P1/1e3:.1f} kPa')
+# Primary inlet pressure: 426.4 kPa
+```
+
+### `liquid_jet_pump_pressure_ratio`
+
+```python
+liquid_jet_pump_pressure_ratio(
+    rhop, rhos, Km, Kd, Ks, Kp,
+    d_nozzle=None, d_mixing=None, d_diffuser=None,
+    Qp=None, Qs=None,
+    P1=None, P2=None, P5=None,
+    nozzle_retracted=True
+)
+```
+
+Calculates the pressure ratio N or solves for one of P1, P2, or P5 given the other two. All geometric and flow parameters must be fully specified; only one pressure may be `None`. Returns either the pressure ratio N (if all pressures are specified) or a dict with the three pressures.
+
+```python
+from fluids.jet_pump import liquid_jet_pump_pressure_ratio
+
+result = liquid_jet_pump_pressure_ratio(
+    rhop=998., rhos=1098.,
+    Km=0.186, Kd=0.12, Ks=0.11, Kp=0.04,
+    d_nozzle=0.02238, d_mixing=0.045,
+    d_diffuser=1000.0,
+    Qs=0.01, Qp=0.01,
+    P1=426256, P2=133600,
+    P5=None,  # solve for discharge pressure
+    nozzle_retracted=False
+)
+print(f"Discharge pressure P5: {result['P5']/1e3:.1f} kPa")
+```
+
+## Vacuum System Air Leakage
+
+Steam ejectors and vacuum pumps used to evacuate process vessels must handle air that leaks in through seals and fittings. These correlations estimate the expected leakage rate for system sizing.
+
+### `vacuum_air_leakage_Ryans_Croll`
+
+```python
+vacuum_air_leakage_Ryans_Croll(V: float, P: float, P_atm: float = 101325.0) -> float
+```
+
+Estimates air leakage into a vacuum vessel using the Ryans-Croll (1981) correlation. Three vacuum depth regimes are handled with separate power-law fits:
+
+- Vacuum < 10 torr: $W = 0.026 P_v^{0.34} V^{0.6}$  
+- Vacuum 10–100 torr: $W = 0.032 P_v^{0.26} V^{0.6}$  
+- Vacuum > 100 torr: $W = 0.106 V^{0.6}$
+
+<ParamField path="V" type="float" required>
+  Vessel volume [m³].
+</ParamField>
+<ParamField path="P" type="float" required>
+  Absolute operating pressure inside the vessel [Pa]. Must be less than `P_atm`.
+</ParamField>
+<ParamField path="P_atm" type="float">
+  Atmospheric pressure surrounding the vessel [Pa]. Default `101325`.
+</ParamField>
+
+**Returns** `m` — estimated air leakage flow rate [kg/s].
+
+### `vacuum_air_leakage_Seider`
+
+```python
+vacuum_air_leakage_Seider(V: float, P: float, P_atm: float = 101325.0) -> float
+```
+
+Estimates air leakage using the Seider correlation. Internally based on fits to the HEI-2633 data, suitable for vessels where detailed seal quality data is unavailable.
+
+$$W = 5 + \left[0.0298 + 0.03088\ln P_v - 0.0005733(\ln P_v)^2\right] V^{0.66}$$
+
+### `vacuum_air_leakage_HEI2633`
+
+```python
+vacuum_air_leakage_HEI2633(V: float, P: float, P_atm: float = 101325.0) -> float
+```
+
+Estimates air leakage using HEI Standards 2633-00 fits for commercially tight vessels. Uses five piecewise log-linear models covering the full vacuum range from < 1 mmHg to atmospheric. This is the preferred correlation when HEI applicability is appropriate.
+
+<Note>
+The volume is clamped to a minimum of 10 ft³ (0.283 m³) in the HEI2633 model. Extrapolation above 10,000 ft³ (283 m³) is allowed but may be less accurate.
+</Note>
+
+### `vacuum_air_leakage_Coker_Worthington`
+
+```python
+vacuum_air_leakage_Coker_Worthington(P: float, P_atm: float = 101325.0, conservative: bool = True) -> float
+```
+
+Returns air leakage from a tabular lookup based on vacuum depth, from Worthington Corp.'s 1955 Steam-Jet Ejector Application Handbook (as cited in Coker). Volume-independent; uses a step function of four vacuum ranges.
+
+<ParamField path="P" type="float" required>
+  Absolute operating pressure [Pa]. Must be less than `P_atm`.
+</ParamField>
+<ParamField path="conservative" type="bool">
+  If `True`, uses the conservative (high) table values. Default `True`.
+</ParamField>
+
+**Returns** `m` — estimated air leakage flow rate [kg/s].
+
+```python
+from fluids.jet_pump import (
+    vacuum_air_leakage_Ryans_Croll,
+    vacuum_air_leakage_Seider,
+    vacuum_air_leakage_HEI2633,
+    vacuum_air_leakage_Coker_Worthington
+)
+
+V = 10.0    # m³ vessel
+P = 10000   # Pa (0.1 bar absolute, ~92 mmHg vacuum)
+
+m_rc   = vacuum_air_leakage_Ryans_Croll(V=V, P=P)
+m_sei  = vacuum_air_leakage_Seider(V=V, P=P)
+m_hei  = vacuum_air_leakage_HEI2633(V=V, P=P)
+m_cw   = vacuum_air_leakage_Coker_Worthington(P=P)
+
+print(f'Ryans-Croll:        {m_rc*3600*1000:.2f} g/hr')
+print(f'Seider:             {m_sei*3600*1000:.2f} g/hr')
+print(f'HEI 2633:           {m_hei*3600*1000:.2f} g/hr')
+print(f'Coker-Worthington:  {m_cw*3600*1000:.2f} g/hr')
+```
+
+<Tip>
+The four air leakage correlations can give significantly different results. For preliminary ejector sizing, use `vacuum_air_leakage_HEI2633` as it is based on the most comprehensive dataset. Apply a safety margin of 2–3× the calculated value in the final design to account for aging seals and operational variability.
+</Tip>
+
+## Complete Ejector Design Workflow
+
+The following example demonstrates a complete liquid jet pump design, starting from process requirements and ending with the fully characterised geometry.
+
+```python
+from fluids import liquid_jet_pump
+
+# Design a jet pump to entrain brine (secondary) using freshwater (primary)
+# Known: mixing chamber diameter, both flow rates, discharge pressure
+# Unknown: primary inlet pressure P1 and nozzle diameter d_nozzle
+
+ans = liquid_jet_pump(
+    rhop=998.,      # kg/m³, freshwater primary
+    rhos=1050.,     # kg/m³, brine secondary
+    Kp=0.04,        # primary nozzle loss
+    Ks=0.11,        # secondary inlet loss
+    Km=0.15,        # mixing chamber friction
+    Kd=0.10,        # diffuser loss
+    d_mixing=0.050, # 50 mm mixing chamber
+    Qp=0.015,       # 15 L/s primary flow
+    Qs=0.008,       # 8 L/s secondary flow
+    P2=80000,       # Pa, secondary inlet (near vacuum)
+    P5=160000,      # Pa, desired discharge pressure
+    nozzle_retracted=True,
+    max_variations=500
+)
+
+print("=== Jet Pump Design Results ===")
+print(f"Nozzle diameter:     {ans['d_nozzle']*1000:.2f} mm")
+print(f"Required P1:         {ans['P1']/1000:.1f} kPa")
+print(f"Flow ratio (M):      {ans['M']:.3f}  (Qs/Qp)")
+print(f"Pressure ratio (N):  {ans['N']:.4f}  (P5-P2)/(P1-P5)")
+print(f"Efficiency (η):      {ans['efficiency']*100:.1f}%")
+print(f"Area ratio (R):      {ans['R']:.4f}  (A_nozzle/A_mixing)")
+```
+
+<Warning>
+Jet pump efficiency is typically 20–40% for liquid-liquid service. If the calculated efficiency is negative, the specified combination of pressures and flow rates is thermodynamically impossible — check that P1 > P5 > P2.
+</Warning>

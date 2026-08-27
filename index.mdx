@@ -1,20 +1,102 @@
 ---
-title: "Introduction"
-description: "Welcome to your project"
+title: "fluids: Fluid Dynamics for Python Engineers"
+sidebarTitle: "Home"
+description: "Open-source Python library for fluid dynamics — pipe friction, fittings, compressible flow, two-phase flow, pumps, control valves, and more for chemical and mechanical engineers."
 ---
 
-Write a short description of your product here. What it does, who it's for, and what they can accomplish with it.
+fluids is a MIT-licensed Python library for engineers working in chemical, mechanical, and civil engineering. It provides over 200 functions and classes covering pipe friction, pipe fittings, compressible gas flow, two-phase flow, pumps, control valves, flow meters, atmospheric models, particle size distributions, and tank geometry — all grounded in published correlations with full SI unit support.
 
-<Tip>
-  Ready to make this your own? Start by editing this page. Update your `docs.json` file to customize your site. Then fill out the [Quickstart](/quickstart) page.
-</Tip>
+<CardGroup cols={2}>
+  <Card title="Introduction" icon="book-open" href="/introduction">
+    Learn what fluids covers, its design philosophy, and when to reach for it.
+  </Card>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Install fluids and run your first fluid dynamics calculation in under five minutes.
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/friction">
+    Comprehensive reference for every module — friction, fittings, compressible, two-phase, and more.
+  </Card>
+  <Card title="Worked Examples" icon="flask" href="/guides/pipe-flow-example">
+    End-to-end engineering calculations with real-world context and annotated code.
+  </Card>
+</CardGroup>
 
-<Card title="Quickstart" icon="rocket" href="/quickstart">
-  This card links to the quickstart page in your project.
-</Card>
-<Card title="Components" icon="puzzle-piece" href="https://mintlify.com/docs/components">
-  Add cards, callouts, steps, tabs, and more to design and structure your pages.
-</Card>
-<Card title="Settings" icon="gear" href="https://mintlify.com/docs/organize/settings">
-  Set your site name, branding, and navigation in the `docs.json` file.
-</Card>
+## What fluids covers
+
+<CardGroup cols={3}>
+  <Card title="Pipe & Friction" icon="pipe-section" href="/api/friction">
+    30+ friction factor correlations — Colebrook, Clamond, Moody, and more.
+  </Card>
+  <Card title="Fittings & Valves" icon="wrench" href="/api/fittings">
+    K-factors for bends, contractions, diffusers, and every standard valve type.
+  </Card>
+  <Card title="Compressible Flow" icon="wind" href="/api/compressible">
+    Isentropic compression, Panhandle, Weymouth, Spitzglass, and isothermal gas.
+  </Card>
+  <Card title="Two-Phase Flow" icon="droplet" href="/api/two-phase">
+    20+ pressure-drop correlations including Beggs-Brill, Friedel, and Chisholm.
+  </Card>
+  <Card title="Pumps & Motors" icon="gauge" href="/api/pump">
+    Pump and motor efficiency, VFD efficiency, specific speed, and synchronous speed.
+  </Card>
+  <Card title="Control Valves" icon="sliders" href="/api/control-valve">
+    ISA/IEC liquid and gas sizing, cavitation index, choking, and valve noise.
+  </Card>
+  <Card title="Flow Meters" icon="ruler" href="/api/flow-meter">
+    Orifice, nozzle, venturi, cone, and wedge meters per ISO 5167.
+  </Card>
+  <Card title="Particle Size" icon="circle-dot" href="/api/particle-size-distribution">
+    Lognormal, Rosin-Rammler, and Gates-Gaudin-Schuhman distributions.
+  </Card>
+  <Card title="Tank Geometry" icon="database" href="/api/geometry">
+    Volume and surface area for horizontal and vertical vessels with all head types.
+  </Card>
+</CardGroup>
+
+## Get started in 60 seconds
+
+<Steps>
+  <Step title="Install fluids">
+    ```bash
+    pip install fluids
+    ```
+  </Step>
+  <Step title="Calculate a friction factor">
+    ```python
+    import fluids
+
+    # Darcy-Weisbach friction factor for turbulent pipe flow
+    fd = fluids.friction_factor(Re=1e5, eD=1e-4)
+    print(fd)  # 0.01895...
+    ```
+  </Step>
+  <Step title="Size a pipe">
+    ```python
+    from fluids import nearest_pipe
+
+    # Find nearest standard pipe: NPS 2, schedule 40
+    NPS, Di, Do, t = nearest_pipe(Di=0.05)
+    print(f"NPS={NPS}, Di={Di:.4f} m, Do={Do:.4f} m")
+    ```
+  </Step>
+  <Step title="Explore the modules">
+    Every submodule is also accessible directly — `fluids.friction`, `fluids.fittings`, `fluids.compressible`, etc. See the [API Reference](/api/friction) for the full surface.
+  </Step>
+</Steps>
+
+## Key design principles
+
+<CardGroup cols={2}>
+  <Card title="SI units throughout" icon="ruler-combined" href="/guides/units-and-si">
+    All functions accept and return SI base units. Pass consistent units and the results will be consistent — no hidden conversions. Use `fluids.units` for pint-aware wrappers.
+  </Card>
+  <Card title="High-level parameters" icon="layer-group" href="/guides/dimensionless-numbers">
+    Functions accept dimensionless groups (Re, eD) rather than raw physical quantities, encouraging modular, reusable calculations.
+  </Card>
+  <Card title="NumPy & Numba ready" icon="bolt" href="/guides/numpy-numba">
+    `fluids.vectorized` wraps everything with `np.vectorize`. `fluids.numba` compiles every function with Numba JIT for 6–12× speed gains.
+  </Card>
+  <Card title="MicroPython compatible" icon="microchip" href="/installation">
+    The core library loads on MicroPython with no compiled dependencies — useful for embedded process instrumentation.
+  </Card>
+</CardGroup>

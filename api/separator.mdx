@@ -1,0 +1,250 @@
+---
+title: "Gas-Liquid Separator Design — fluids.separator"
+sidebarTitle: "Separator"
+description: "Reference for gas-liquid separator sizing functions in fluids.separator — knockout drums, cyclone separators, and mist extractors for oil and gas processing applications."
+---
+
+Gas-liquid separators are pressure vessels designed to disengage liquid droplets from a gas stream by allowing droplets to settle or coalesce under gravity or centrifugal force. They are ubiquitous in oil and gas processing, petrochemical facilities, steam systems, and compressor suction scrubbers. The `fluids.separator` module implements the **Souders-Brown** design methodology — the industry-standard approach for sizing two-phase knockout drums and flash vessels — along with empirical `K` factor correlations for both bare vessels and those fitted with wire-mesh mist eliminators (demisters).
+
+---
+
+## Core Design Equation
+
+All separator functions in this module are built around the Souders-Brown equation:
+
+```
+v_max = K_SB · √((ρL − ρG) / ρG)
+```
+
+where `K_SB` is an empirical velocity factor in m/s (physically related to the particle terminal velocity), `ρL` is the liquid density, and `ρG` is the gas density. The vessel cross-sectional area is then sized so the superficial gas velocity does not exceed `v_max`.
+
+---
+
+## `v_Souders_Brown`
+
+```python
+v_Souders_Brown(K, rhol, rhog) -> float
+```
+
+Calculates the maximum allowable vapor velocity in a two-phase separator using the Souders-Brown equation (Souders & Brown, 1934). This is the fundamental relationship that ties the empirical K factor to an allowable superficial gas velocity.
+
+<ParamField path="K" type="float" required>
+  Souders-Brown K factor for the separator design [m/s]. Obtain from `K_separator_Watkins` or `K_separator_demister_York`.
+</ParamField>
+
+<ParamField path="rhol" type="float" required>
+  Density of the liquid phase [kg/m³].
+</ParamField>
+
+<ParamField path="rhog" type="float" required>
+  Density of the gas phase [kg/m³].
+</ParamField>
+
+**Returns** `v_max` (float) — maximum allowable vapor velocity in the separator [m/s].
+
+```python
+from fluids import v_Souders_Brown
+
+# K = 0.08 m/s (typical for a bare vertical drum)
+# Water/steam system near 1 atm
+v_max = v_Souders_Brown(K=0.08, rhol=985.4, rhog=1.3)
+print(f'Maximum vapor velocity: {v_max:.4f} m/s')
+# → 2.2011 m/s
+```
+
+<Note>
+`v_Sounders_Brown` (with the alternative spelling) is provided as an alias for backward compatibility and produces identical results.
+</Note>
+
+---
+
+## `K_separator_Watkins`
+
+```python
+K_separator_Watkins(x, rhol, rhog, horizontal=False, method='spline') -> float
+```
+
+Calculates the Souders-Brown K factor from the Watkins (1967) chart — the classic two-phase separator sizing graph published in *Hydrocarbon Processing*. The K factor is a function of the **flow quality** `x` and the phase densities. Three methods are available: a cubic spline fit to the digitised chart (most accurate), and two polynomial curve fits from the literature.
+
+<ParamField path="x" type="float" required>
+  Quality (vapour mass fraction) of the feed stream entering the separator. Dimensionless; range 0.006–0.94 on the original chart.
+</ParamField>
+
+<ParamField path="rhol" type="float" required>
+  Density of the liquid phase [kg/m³].
+</ParamField>
+
+<ParamField path="rhog" type="float" required>
+  Density of the gas phase [kg/m³].
+</ParamField>
+
+<ParamField path="horizontal" type="bool" default="False">
+  If `True`, applies the Watkins horizontal-separator correction (multiplies K by 1.25). Use `False` for vertical vessels.
+</ParamField>
+
+<ParamField path="method" type="str" default="'spline'">
+  Method for reading the Watkins chart. One of:
+  - `'spline'` — cubic spline through 92 digitised chart points (recommended)
+  - `'branan'` — 5th-order polynomial from Branan (1999)
+  - `'blackwell'` — 4th-order polynomial from Blackwell (1984)
+</ParamField>
+
+**Returns** `K` (float) — Souders-Brown K factor [m/s].
+
+```python
+from fluids import K_separator_Watkins, v_Souders_Brown
+
+# High-quality gas stream (x=0.88), water/steam separator
+K = K_separator_Watkins(x=0.88, rhol=985.4, rhog=1.3, horizontal=False)
+print(f'K factor (vertical, spline): {K:.5f} m/s')
+
+K_horiz = K_separator_Watkins(x=0.88, rhol=985.4, rhog=1.3, horizontal=True)
+print(f'K factor (horizontal):       {K_horiz:.5f} m/s')
+
+# Calculate maximum allowable velocity
+v = v_Souders_Brown(K=K, rhol=985.4, rhog=1.3)
+print(f'Maximum gas velocity:        {v:.4f} m/s')
+```
+
+<Note>
+The Watkins chart x-axis spans 0.006 to 5.4 (in terms of the flow parameter (1−x)/x · √(ρG/ρL)). Using `x` values outside the range that maps to these limits will extrapolate the spline and should be avoided.
+</Note>
+
+---
+
+## `K_separator_demister_York`
+
+```python
+K_separator_demister_York(P, horizontal=False) -> float
+```
+
+Calculates the Souders-Brown K factor for a two-phase separator **fitted with a wire-mesh demister (mist eliminator)**, using the York (Otto H. York Company) correlation as published by Svrcek & Monnery (1993). Demisters allow higher gas velocities than bare drums; this function quantifies the improvement as a function of system pressure.
+
+The correlation uses three pressure ranges (in psia units internally):
+
+- **1 ≤ P &lt; 15 psia**: `K = 0.1821 + 0.0029·P + 0.0460·ln(P)`
+- **15 ≤ P ≤ 40 psia**: `K = 0.35` (constant)
+- **40 &lt; P ≤ 5500 psia**: `K = 0.430 − 0.023·ln(P)`
+
+<ParamField path="P" type="float" required>
+  Operating pressure of the separator [Pa]. Internally converted to psia. Values below 1 psia are treated as 1 psia; values above 5500 psia are treated as 5500 psia.
+</ParamField>
+
+<ParamField path="horizontal" type="bool" default="False">
+  If `True`, applies the 1.25× horizontal correction to K. Use `False` for vertical separators.
+</ParamField>
+
+**Returns** `K` (float) — Souders-Brown K factor for a demister-fitted separator [m/s].
+
+```python
+from fluids import K_separator_demister_York, v_Souders_Brown
+from fluids.constants import psi
+
+# Typical refinery separator at 975 psi (~6.7 MPa)
+K = K_separator_demister_York(P=975*psi)
+print(f'K factor (demister, vertical): {K:.5f} m/s')
+
+# Resulting maximum velocity for a gas/condensate system
+v = v_Souders_Brown(K=K, rhol=700., rhog=50.)
+print(f'Max vapor velocity: {v:.4f} m/s')
+
+# Compare bare drum vs demister at low pressure (15 psia = 103.4 kPa)
+from fluids.constants import psi
+K_low_bare   = K_separator_Watkins(x=0.9, rhol=800., rhog=5.)
+K_low_demist = K_separator_demister_York(P=15*psi)
+print(f'Bare drum K: {K_low_bare:.4f} m/s  |  Demister K: {K_low_demist:.4f} m/s')
+```
+
+---
+
+## `K_Souders_Brown_theoretical`
+
+```python
+K_Souders_Brown_theoretical(D, Cd, g=9.80665) -> float
+```
+
+Converts a known drag coefficient and design droplet diameter into a theoretical Souders-Brown K factor, using the terminal velocity relationship directly. This bypasses the empirical chart correlations and is useful when the design droplet size is specified (e.g., from a mist eliminator specification or a droplet-size calculation).
+
+```
+K_SB = √(4·g·D / (3·Cd))
+```
+
+<ParamField path="D" type="float" required>
+  Design diameter of the droplet to be separated [m]. Commonly 100–200 µm for mist eliminators.
+</ParamField>
+
+<ParamField path="Cd" type="float" required>
+  Drag coefficient of the droplet at its terminal velocity. Dimensionless; must be pre-calculated (see `fluids.drag_sphere`).
+</ParamField>
+
+<ParamField path="g" type="float" default="9.80665">
+  Acceleration due to gravity [m/s²]. Override for non-standard gravity.
+</ParamField>
+
+**Returns** `K` (float) — theoretical Souders-Brown K factor [m/s].
+
+<Note>
+`K_Sounders_Brown_theoretical` (alternative spelling) is provided as an alias and produces identical results.
+</Note>
+
+### Iterative Terminal Velocity Calculation
+
+Because Cd depends on Re and Re depends on velocity, an iterative approach is needed for the most accurate result:
+
+```python
+from fluids import (K_Souders_Brown_theoretical, v_Souders_Brown,
+                    drag_sphere)
+from fluids.core import Reynolds
+
+# Design conditions: 150 µm droplets, gas/condensate system
+D_drop = 150e-6    # droplet diameter
+rho_g  = 1.3       # gas density, kg/m³
+rho_l  = 700.      # liquid density, kg/m³
+mu_g   = 1e-5      # gas viscosity, Pa·s
+
+# Iterate to converge on terminal velocity
+V = 2.0
+for i in range(10):
+    Re = Reynolds(V=V, rho=rho_g, mu=mu_g, D=D_drop)
+    Cd = drag_sphere(Re)
+    K  = K_Souders_Brown_theoretical(D=D_drop, Cd=Cd)
+    V  = v_Souders_Brown(K, rhol=rho_l, rhog=rho_g)
+    print(f'Iter {i+1}: V = {V:.5f} m/s')
+
+print(f'\nConverged terminal velocity: {V:.4f} m/s')
+```
+
+---
+
+## Practical Sizing Example
+
+The following example demonstrates a complete vertical knockout drum sizing workflow using the Watkins chart method.
+
+```python
+from fluids import K_separator_Watkins, v_Souders_Brown
+import math
+
+# Process conditions
+x     = 0.92    # feed quality (mass fraction vapor)
+rho_l = 820.    # liquid density, kg/m³ (light crude)
+rho_g = 8.5     # gas density, kg/m³ (high-pressure natural gas)
+Q_g   = 2.5     # volumetric gas flow rate, m³/s
+
+# Step 1: K factor from the Watkins chart (vertical drum, spline method)
+K = K_separator_Watkins(x=x, rhol=rho_l, rhog=rho_g)
+print(f'K_SB = {K:.4f} m/s')
+
+# Step 2: Maximum allowable superficial gas velocity
+v_max = v_Souders_Brown(K=K, rhol=rho_l, rhog=rho_g)
+print(f'v_max = {v_max:.4f} m/s')
+
+# Step 3: Required vessel cross-sectional area and diameter
+A_vessel = Q_g / v_max
+D_vessel = math.sqrt(4 * A_vessel / math.pi)
+print(f'Required vessel area:     {A_vessel:.3f} m²')
+print(f'Required vessel diameter: {D_vessel:.3f} m')
+```
+
+<Tip>
+For horizontal separators, pass `horizontal=True` to either K-factor function. The returned K value will be 25% higher, reflecting the longer gas path available in a horizontal drum. Be sure to use the horizontal vessel cross-section (height × length projected area) when computing the allowable flow rate.
+</Tip>

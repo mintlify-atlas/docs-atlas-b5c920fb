@@ -1,0 +1,213 @@
+---
+title: "Dimensionless Numbers and Fluid Parameters in fluids"
+sidebarTitle: "Dimensionless Numbers"
+description: "fluids.core provides 30+ dimensionless numbers — Reynolds, Prandtl, Froude, Mach, Weber, and more — along with thermal and acoustic utility functions."
+---
+
+Dimensionless numbers are the backbone of fluid mechanics analysis. They allow engineers to characterize flow regimes, predict heat and mass transfer, design scaled experiments, and generalize results across different fluids and geometries. The `fluids.core` module implements more than 30 of these numbers, covering single-phase and two-phase flow, heat transfer, mass transfer, acoustics, and granular flow. All functions are also exported to the top-level `fluids` namespace, so you can import them directly with `from fluids import Reynolds, Prandtl, ...` or access them as `fluids.core.Reynolds(...)`.
+
+## Available Dimensionless Numbers
+
+fluids implements the following dimensionless groups, all accessible from `fluids` or `fluids.core`:
+
+<CardGroup cols={3}>
+  <Card title="Flow Characterization">
+    `Reynolds`, `Froude`, `Froude_densimetric`, `Strouhal`, `Dean`, `Knudsen`, `Mach`
+  </Card>
+  <Card title="Heat Transfer">
+    `Prandtl`, `Nusselt`, `Biot`, `Stanton`, `Eckert`, `Jakob`, `Graetz_heat`, `Fourier_heat`, `Peclet_heat`
+  </Card>
+  <Card title="Mass Transfer">
+    `Schmidt`, `Sherwood`, `Lewis`, `Fourier_mass`, `Peclet_mass`
+  </Card>
+  <Card title="Multiphase & Interfacial">
+    `Weber`, `Bond`, `Capillary`, `Ohnesorge`, `Suratman`, `Morton`, `Confinement`, `Boiling`
+  </Card>
+  <Card title="Buoyancy & Natural Convection">
+    `Grashof`, `Rayleigh`, `Archimedes`
+  </Card>
+  <Card title="Mechanical & Other">
+    `Euler`, `Cavitation`, `Drag`, `Power_number`, `Stokes_number`, `Hagen`, `Bejan_L`, `Bejan_p`
+  </Card>
+</CardGroup>
+
+<Note>
+All dimensionless number functions accept keyword arguments matching standard parameter names. Where multiple input sets are equivalent (for example, specifying either `rho + mu` or `nu` for Reynolds number), both are supported and an error is raised only if neither valid set is provided.
+</Note>
+
+## Common Usage
+
+The most frequently used dimensionless numbers in pipe flow are Reynolds (flow regime), Prandtl (heat transfer properties), and Mach (compressibility). Each accepts SI inputs and returns a dimensionless float.
+
+```python
+from fluids import Reynolds, Prandtl, Mach
+
+# Reynolds number: 0.01 m pipe, 1.5 m/s velocity, water properties
+Re = Reynolds(D=0.01, rho=1000, V=1.5, mu=1E-3)
+print(Re)   # 15000.0
+
+# Same result using kinematic viscosity directly
+Re2 = Reynolds(D=0.01, V=1.5, nu=1E-6)
+print(Re2)  # 15000.0
+
+# Prandtl number for water (Cp=4200 J/kg/K, k=0.6 W/m/K)
+Pr = Prandtl(rho=1000, mu=1E-3, Cp=4200, k=0.6)
+print(Pr)   # 7.0
+
+# Mach number: object at 250 m/s in air (c_sound ≈ 343 m/s)
+Ma = Mach(V=250, c=343)
+print(Ma)   # 0.7288...
+```
+
+<Tabs>
+  <Tab title="Reynolds Number">
+    Reynolds number characterizes whether flow is laminar (`Re < ~2040` in a pipe) or turbulent (`Re > ~4000`). The signature is:
+
+    ```python
+    Reynolds(V, D, rho=None, mu=None, nu=None) -> float
+    ```
+
+    Provide either `(rho, mu)` or `nu` — not both:
+
+    ```python
+    from fluids import Reynolds
+
+    # Using dynamic viscosity + density
+    Re = Reynolds(V=2.5, D=0.25, rho=1.1613, mu=1.9E-5)
+    print(Re)   # 38200.66
+
+    # Using kinematic viscosity
+    Re = Reynolds(V=2.5, D=0.25, nu=1.636E-5)
+    print(Re)   # 38202.93
+    ```
+  </Tab>
+  <Tab title="Prandtl Number">
+    Prandtl number is the ratio of momentum diffusivity to thermal diffusivity. The signature is:
+
+    ```python
+    Prandtl(Cp=None, k=None, mu=None, nu=None, rho=None, alpha=None) -> float
+    ```
+
+    You can specify `(Cp, k, mu)` or `(nu, rho, k)` or `(Cp, mu, k)`, among other valid combinations:
+
+    ```python
+    from fluids import Prandtl
+
+    # Water at ~20°C
+    Pr = Prandtl(Cp=4200, k=0.6, mu=1E-3)
+    print(Pr)   # 7.0
+
+    # Using thermal diffusivity alpha
+    Pr2 = Prandtl(Cp=4200, k=0.6, rho=1000, mu=1E-3)
+    print(Pr2)  # 7.0
+    ```
+  </Tab>
+  <Tab title="Weber Number">
+    Weber number compares inertial forces to surface tension forces, important in droplet and bubble dynamics:
+
+    ```python
+    from fluids import Weber
+
+    # Water droplet: 2 mm diameter, 5 m/s, sigma = 0.072 N/m
+    We = Weber(V=5.0, L=0.002, rho=1000, sigma=0.072)
+    print(We)   # 694.4...
+    ```
+  </Tab>
+</Tabs>
+
+## Fourier Number — Two Variants
+
+The Fourier number appears in both heat and mass transfer problems, so fluids provides two separate functions: `Fourier_heat` and `Fourier_mass`. The heat transfer version supports specifying either the full set of material properties or just the thermal diffusivity directly.
+
+```python
+from fluids import Fourier_heat, Fourier_mass
+
+# Fourier_heat with material properties (rho, Cp, k)
+Fo_heat = Fourier_heat(t=1.5, L=2, rho=1000., Cp=4000., k=0.6)
+print(Fo_heat)   # 5.625e-08
+
+# Fourier_heat with thermal diffusivity alpha directly
+Fo_heat2 = Fourier_heat(1.5, 2, alpha=1E-7)
+print(Fo_heat2)  # 3.75e-08
+
+# Fourier_mass always requires mass diffusivity D
+Fo_mass = Fourier_mass(t=1.5, L=2, D=1E-9)
+print(Fo_mass)   # 3.75e-10
+```
+
+The function signatures are:
+
+```python
+Fourier_heat(t, L, rho=None, Cp=None, k=None, alpha=None) -> float
+Fourier_mass(t, L, D) -> float
+```
+
+Where `t` is time in seconds, `L` is characteristic length in meters, and `alpha` / `D` are diffusivities in m²/s.
+
+## Thermal and Acoustic Utilities
+
+Beyond pure dimensionless groups, `fluids.core` provides several engineering utility functions that commonly appear alongside dimensionless number calculations.
+
+### Thermal Diffusivity
+
+`thermal_diffusivity(k, rho, Cp)` calculates the thermal diffusivity α = k / (ρ · Cp) in m²/s. This is the property used in Fourier and Prandtl number calculations.
+
+```python
+from fluids.core import thermal_diffusivity
+
+# Water: k=0.6 W/m/K, rho=1000 kg/m³, Cp=4200 J/kg/K
+alpha = thermal_diffusivity(k=0.6, rho=1000, Cp=4200)
+print(alpha)   # 1.4285714e-07 m²/s
+
+# Air: k=0.026 W/m/K, rho=1.2 kg/m³, Cp=1005 J/kg/K
+alpha_air = thermal_diffusivity(k=0.026, rho=1.2, Cp=1005)
+print(alpha_air)  # 2.153e-05 m²/s
+```
+
+### Speed of Sound in an Ideal Gas
+
+`c_ideal_gas(T, k, MW)` computes the isentropic speed of sound using the ideal gas relation c = √(k · R_specific · T), where R_specific = R · 1000 / MW. Inputs are temperature T in K, isentropic exponent k (= Cp/Cv), and molecular weight MW in g/mol.
+
+```python
+from fluids.core import c_ideal_gas
+
+# Air at 300 K: k=1.4, MW=28.97 g/mol
+c_air = c_ideal_gas(T=300, k=1.4, MW=28.97)
+print(c_air)   # 347.08... m/s
+
+# Air at 303 K (from tutorial example)
+c_air2 = c_ideal_gas(T=303, k=1.4, MW=28.96)
+print(c_air2)  # 348.98... m/s
+
+# Methane at 300 K: k=1.32, MW=16.04 g/mol
+c_ch4 = c_ideal_gas(T=300, k=1.32, MW=16.04)
+print(c_ch4)   # 450.2... m/s
+```
+
+<Accordion title="Additional utility functions in fluids.core">
+
+**`nu_mu_converter(rho, nu=None, mu=None)`** — converts between dynamic viscosity (Pa·s) and kinematic viscosity (m²/s). Provide either `nu` or `mu`; the other is returned:
+
+```python
+from fluids.core import nu_mu_converter
+
+mu = nu_mu_converter(rho=998., nu=1.0E-6)
+print(mu)   # 0.000998 Pa·s
+
+nu = nu_mu_converter(998., mu=0.000998)
+print(nu)   # 1e-06 m²/s
+```
+
+**`gravity(latitude, H)`** — calculates local gravitational acceleration (m/s²) as a function of geodetic latitude (degrees) and elevation H (meters) above sea level:
+
+```python
+from fluids.core import gravity
+
+g_sea = gravity(latitude=45, H=0)
+print(g_sea)   # 9.8059... m/s²
+
+g_high = gravity(latitude=55, H=1E6)
+print(g_high)  # 6.729... m/s²
+```
+
+</Accordion>

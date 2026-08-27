@@ -1,0 +1,114 @@
+---
+title: "fluids: Fluid Dynamics Calculations for Python"
+sidebarTitle: "Introduction"
+description: "fluids is a Python library of fluid dynamics correlations for chemical, mechanical, and civil engineers — covering pipe flow, compressible gas, two-phase, pumps, valves, and more."
+---
+
+fluids is an open-source Python library that collects hundreds of peer-reviewed fluid dynamics correlations into a single, consistent API. It is used by engineers and researchers in chemical, mechanical, and civil engineering to design piping systems, size pumps and compressors, model two-phase flow, characterize particle distributions, and much more — all without leaving the Python ecosystem. The library is part of the Chemical Engineering Design Library (ChEDL) and is distributed under the MIT license.
+
+## What fluids Covers
+
+fluids is organized into focused submodules, each targeting a specific area of fluid dynamics. Every function is importable from both the top-level `fluids` namespace and its dedicated submodule.
+
+| Module | Description |
+|---|---|
+| `fluids.friction` | Darcy–Weisbach friction factors: 29 correlations plus the exact Colebrook–White solution, pipe roughness lookup, and curved-pipe friction |
+| `fluids.fittings` | Loss coefficients (K-factors) for elbows, bends, tees, reducers, entrances, exits, and valves |
+| `fluids.piping` | ASME/ANSI pipe schedule lookup (B36.10M, B36.19M), wire gauge tables, and standard dimensions |
+| `fluids.compressible` | Isothermal and isentropic/polytropic gas compression, Mach number relations, critical flow, and empirical pipeline equations (Panhandle, Weymouth, IGT, etc.) |
+| `fluids.two_phase` | Horizontal and vertical two-phase pressure drop correlations |
+| `fluids.two_phase_voidage` | Void fraction and holdup correlations for two-phase flow |
+| `fluids.pump` | Pump affinity laws, specific speed, motor efficiency, VFD efficiency, and NEMA motor sizing |
+| `fluids.control_valve` | IEC 60534 liquid and gas control-valve sizing, Cv/Kv/K conversion |
+| `fluids.flow_meter` | Orifice plates, Venturi meters, nozzles, cone meters, and V-cone flow meters |
+| `fluids.safety_valve` | Relief valve sizing for gas, liquid, and two-phase service |
+| `fluids.filters` | Filter pressure drop and sizing correlations |
+| `fluids.jet_pump` | Ejector and jet-pump performance calculations |
+| `fluids.drag` | Sphere drag coefficients, terminal velocity, and transient drag integration |
+| `fluids.particle_size_distribution` | Discrete and continuous PSDs, lognormal/Rosin-Rammler/Gates-Gaudin-Schuhman fits, D-values |
+| `fluids.saltation` | Saltation velocity correlations for pneumatic conveying |
+| `fluids.separator` | Gas–liquid separator sizing |
+| `fluids.packed_bed` | Packed-bed pressure drop (Ergun, KTA, and 10+ more) and voidage correlations |
+| `fluids.packed_tower` | Packed-tower flooding and pressure drop |
+| `fluids.mixing` | Agitator and mixing correlations |
+| `fluids.geometry` | TANK class for vessel sizing and partial-volume calculations, helical coils, sphericity |
+| `fluids.open_flow` | Open-channel flow, weirs, and culvert hydraulics |
+| `fluids.atmosphere` | US Standard Atmosphere 1976 and NRLMSISE-00 models; solar position and irradiation |
+| `fluids.core` | 30+ dimensionless numbers (Reynolds, Prandtl, Mach, …), unit converters, head/pressure utilities |
+
+## Design Philosophy
+
+fluids is intentionally designed around a few guiding principles that make it easy to integrate into larger engineering workflows.
+
+**SI units by default.** Every function accepts inputs in base SI units (meters, Pascals, kg/s, kelvin, etc.) and returns SI outputs. Any consistent set of units will work — if you pass lengths in inches, volumes come back in cubic inches — but SI is the standard baseline.
+
+**Dimensionless-group API.** Rather than requiring pipe diameter, velocity, viscosity, and density separately, functions accept the highest-level parameters possible. `friction_factor` takes Reynolds number and relative roughness directly; the caller assembles those numbers however is convenient. This keeps the API clean and encourages modular, reusable code.
+
+**Modular submodule structure.** Every calculation lives in a focused module. You can import only what you need, or use `from fluids import *` for interactive sessions. All symbols are re-exported from the top-level `fluids` namespace, so `fluids.friction_factor` and `fluids.friction.friction_factor` are equally valid.
+
+**MicroPython compatibility.** The core library is written in pure Python and loads on MicroPython for embedded or resource-constrained environments. NumPy and SciPy are listed as dependencies in `pyproject.toml` but are only required for a small subset of functionality; most correlations have pure-Python fallbacks.
+
+## Performance Options
+
+fluids is fast by default — typical function calls take microseconds — but several acceleration paths are available when throughput matters.
+
+<AccordionGroup>
+  <Accordion title="fluids.vectorized — NumPy array broadcasting">
+    The `fluids.vectorized` module wraps every function with `numpy.vectorize`, so you can pass arrays directly:
+
+    ```python
+    from fluids.vectorized import friction_factor
+    import numpy as np
+
+    Re_values = np.array([1e3, 1e4, 1e5, 1e6])
+    fd_values = friction_factor(Re=Re_values, eD=1e-4)
+    print(fd_values)
+    ```
+
+    Switch back to the standard namespace at any time with `from fluids import *`.
+  </Accordion>
+
+  <Accordion title="fluids.numba — JIT compilation">
+    When [Numba](https://numba.pydata.org/) is installed, `fluids.numba` provides JIT-compiled versions of all functions. This delivers NumPy-level speed and also enables safe multi-threading by releasing the Python GIL:
+
+    ```python
+    from fluids.numba import friction_factor
+    fd = friction_factor(Re=1e5, eD=1e-4)  # compiled on first call
+    ```
+
+    For vectorized Numba arrays use `fluids.numba_vectorized`.
+  </Accordion>
+
+  <Accordion title="PyPy3 — interpreter-level speedup">
+    fluids fully supports PyPy3. Simply run your code under a PyPy3 interpreter to gain a 6–12× speedup over CPython for most methods, with zero code changes.
+  </Accordion>
+</AccordionGroup>
+
+## Quick Navigation
+
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/installation">
+    pip, conda, git clone, optional dependencies, and MicroPython notes
+  </Card>
+  <Card title="Quickstart" icon="bolt" href="/quickstart">
+    Calculate your first friction factor and pipeline pressure drop in five minutes
+  </Card>
+  <Card title="Friction Factor API" icon="book" href="/api/friction">
+    Complete reference for friction factors, pipe roughness, and Colebrook methods
+  </Card>
+  <Card title="Pipe Flow Example" icon="code" href="/guides/pipe-flow-example">
+    End-to-end worked example: pipe sizing, fittings, and total pressure drop
+  </Card>
+</CardGroup>
+
+## Citing fluids
+
+Although not required by the MIT license, if you use fluids in published research or engineering reports, please consider citing it:
+
+```text
+Caleb Bell and Contributors (2016-2025). fluids: Fluid dynamics component of
+Chemical Engineering Design Library (ChEDL).
+https://github.com/CalebBell/fluids.
+```
+
+A Zenodo DOI is also available at [zenodo.org/badge/latestdoi/48924523](https://zenodo.org/badge/latestdoi/48924523) for citation in academic publications.

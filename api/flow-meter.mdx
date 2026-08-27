@@ -1,0 +1,385 @@
+---
+title: "Differential Pressure Flow Meters — fluids.flow_meter"
+sidebarTitle: "Flow Meter"
+description: "Reference for ISO 5167 differential pressure flow meters in fluids.flow_meter — orifice plates, nozzles, venturi tubes, cone meters, and wedge meters."
+---
+
+The `fluids.flow_meter` module implements discharge coefficient correlations, expansibility factor equations, and permanent pressure loss calculations for a broad range of differential pressure (DP) flow meters, based primarily on ISO 5167 (orifice plates, nozzles, venturi tubes), ISO 15377 (eccentric and quarter-circle orifices), and additional correlations from Miller (1996). Both forward calculations (given flow, find discharge coefficient) and inverse solving (given pressures, find flow rate or orifice size) are supported.
+
+## Primary Interface — `differential_pressure_meter_C_epsilon`
+
+The recommended entry point for most applications is `differential_pressure_meter_C_epsilon`, which dispatches to the correct correlation based on the specified meter type.
+
+### `differential_pressure_meter_C_epsilon`
+
+```python
+differential_pressure_meter_C_epsilon(
+    D: float, D2: float, m: float, P1: float, P2: float,
+    rho: float, mu: float, k: float,
+    meter_type: str,
+    taps: str | None = None,
+    tap_position: str | None = None,
+    C_specified: float | None = None,
+    epsilon_specified: float | None = None
+) -> tuple[float, float]
+```
+
+Returns the discharge coefficient C and expansibility factor ε for the specified flow meter type at the given operating conditions.
+
+<ParamField path="D" type="float" required>
+  Upstream internal pipe diameter [m].
+</ParamField>
+<ParamField path="D2" type="float" required>
+  Diameter of the orifice, venturi throat, cone end, or wedge height [m].
+</ParamField>
+<ParamField path="m" type="float" required>
+  Mass flow rate [kg/s].
+</ParamField>
+<ParamField path="P1" type="float" required>
+  Upstream static pressure at the pressure tap [Pa].
+</ParamField>
+<ParamField path="P2" type="float" required>
+  Downstream static pressure (location depends on meter type) [Pa].
+</ParamField>
+<ParamField path="rho" type="float" required>
+  Fluid density at P1 [kg/m³].
+</ParamField>
+<ParamField path="mu" type="float" required>
+  Dynamic viscosity at P1 [Pa·s].
+</ParamField>
+<ParamField path="k" type="float" required>
+  Isentropic exponent of the fluid. Use 0 for incompressible liquids (ε = 1 is then returned).
+</ParamField>
+<ParamField path="meter_type" type="str" required>
+  One of the supported meter type strings. Common values include `'ISO 5167 orifice'`, `'long radius nozzle'`, `'ISA 1932 nozzle'`, `'venturi nozzle'`, `'as cast convergent venturi tube'`, `'machined convergent venturi tube'`, `'rough-welded sheet-iron convergent venturi tube'`, `'cone meter'`, `'wedge meter'`.
+</ParamField>
+<ParamField path="taps" type="str">
+  Pressure tap orientation for orifice meters: `'corner'`, `'flange'`, `'D'`, or `'D/2'`.
+</ParamField>
+<ParamField path="C_specified" type="float">
+  If given, bypasses the correlation and uses this value directly for C.
+</ParamField>
+<ParamField path="epsilon_specified" type="float">
+  If given, bypasses the expansibility calculation and uses this value directly.
+</ParamField>
+
+**Returns** `(C, epsilon)` — discharge coefficient [-] and expansibility factor [-].
+
+```python
+from fluids import differential_pressure_meter_C_epsilon
+
+# ISO 5167 orifice plate, liquid service (k=0 → incompressible)
+C, eps = differential_pressure_meter_C_epsilon(
+    D=0.1,                # pipe diameter, m
+    D2=0.06,              # orifice diameter, m
+    m=5.0,                # kg/s
+    P1=200e3, P2=195e3,   # Pa
+    rho=1000,             # kg/m³, water
+    mu=1e-3,              # Pa·s
+    k=0,                  # incompressible
+    meter_type='ISO 5167 orifice',
+    taps='corner'
+)
+print(f'C={C:.4f}, epsilon={eps:.4f}')
+```
+
+## Flow Meter Solver
+
+### `differential_pressure_meter_solver`
+
+```python
+differential_pressure_meter_solver(
+    D: float, rho: float, mu: float, k: float | None = None,
+    D2: float | None = None, P1: float | None = None, P2: float | None = None,
+    m: float | None = None,
+    meter_type: str = 'ISO 5167 orifice',
+    taps: str | None = None, ...
+) -> float
+```
+
+Solves for any one missing variable among `m`, `P1`, `P2`, or `D2` given the other three and the pipe conditions. Uses iterative root-finding because the discharge coefficient depends on the Reynolds number, which depends on flow rate.
+
+```python
+from fluids import differential_pressure_meter_solver
+
+# Solve for mass flow rate given measured pressures
+m = differential_pressure_meter_solver(
+    D=0.07366, D2=0.05, P1=200000.0, P2=183000.0,
+    rho=999.1, mu=0.0011, k=1.33,
+    meter_type='ISO 5167 orifice', taps='D'
+)
+print(f'Mass flow rate: {m:.4f} kg/s')
+# Mass flow rate: 7.7023 kg/s
+
+# Solve for orifice diameter given measured flow
+D2 = differential_pressure_meter_solver(
+    D=0.07366, m=7.702338, P1=200000.0, P2=183000.0,
+    rho=999.1, mu=0.0011, k=1.33,
+    meter_type='ISO 5167 orifice', taps='D'
+)
+print(f'Orifice diameter: {D2*1000:.2f} mm')
+```
+
+## Orifice Plate
+
+ISO 5167-2 orifice plates are the most widely used DP flow meters due to their simplicity and well-established calibration data.
+
+### `C_Reader_Harris_Gallagher`
+
+```python
+C_Reader_Harris_Gallagher(D: float, Do: float, rho: float, mu: float, m: float, taps: str = 'corner') -> float
+```
+
+Calculates the discharge coefficient of a concentric orifice plate per the Reader-Harris/Gallagher equation (ISO 5167-2). Valid for β = Do/D in the range 0.1–0.75, Re_D ≥ 5000.
+
+<ParamField path="D" type="float" required>
+  Pipe internal diameter [m].
+</ParamField>
+<ParamField path="Do" type="float" required>
+  Orifice bore diameter [m].
+</ParamField>
+<ParamField path="rho" type="float" required>
+  Fluid density [kg/m³].
+</ParamField>
+<ParamField path="mu" type="float" required>
+  Dynamic viscosity [Pa·s].
+</ParamField>
+<ParamField path="m" type="float" required>
+  Mass flow rate [kg/s].
+</ParamField>
+<ParamField path="taps" type="str">
+  Pressure tap location: `'corner'`, `'flange'`, `'D'`, or `'D/2'`. Default `'corner'`.
+</ParamField>
+
+**Returns** `C` — discharge coefficient [-].
+
+### `orifice_expansibility`
+
+```python
+orifice_expansibility(D: float, Do: float, P1: float, P2: float, k: float) -> float
+```
+
+Calculates the gas expansibility factor ε for an orifice plate per ISO 5167-2. For incompressible liquids, set `k=0` to get ε = 1.
+
+### `dP_orifice`
+
+```python
+dP_orifice(D: float, Do: float, P1: float, P2: float, C: float) -> float
+```
+
+Calculates the permanent (non-recoverable) pressure loss across an orifice plate.
+
+### `flow_meter_discharge`
+
+```python
+flow_meter_discharge(D, Do, P1, P2, rho, C, expansibility=1.0, meter_type='ISO 5167 orifice')
+```
+
+Returns the volumetric flow rate through a DP meter from the measured differential pressure.
+
+### Coefficient Conversion Utilities
+
+| Function | Description |
+|---|---|
+| `discharge_coefficient_to_K(D, Do, C)` | Convert C to loss coefficient K |
+| `K_to_discharge_coefficient(D, Do, K)` | Convert loss coefficient K to C |
+| `velocity_of_approach_factor(D, Do)` | Approach velocity factor E = 1/√(1 − β⁴) |
+| `flow_coefficient(D, Do, C)` | Combined flow coefficient α = C·E |
+
+```python
+from fluids import C_Reader_Harris_Gallagher, flow_meter_discharge
+
+D, Do = 0.1, 0.06       # pipe and orifice diameters
+rho, mu, m = 1000, 1e-3, 5.0
+
+C = C_Reader_Harris_Gallagher(D=D, Do=Do, rho=rho, mu=mu, m=m, taps='corner')
+Q = flow_meter_discharge(D=D, Do=Do, P1=200e3, P2=195e3, rho=rho, C=C)
+print(f'C={C:.4f}, Q={Q:.5f} m³/s')
+```
+
+## Nozzles and Venturi Tubes
+
+Nozzles have lower permanent pressure loss than orifice plates and are preferred in high-velocity or erosive services.
+
+### Nozzle Discharge Coefficients
+
+```python
+C_long_radius_nozzle(D: float, Do: float, rho: float, mu: float, m: float) -> float
+```
+
+ASME long-radius (high-β) nozzle discharge coefficient per ISO 5167-3.
+
+```python
+C_ISA_1932_nozzle(D: float, Do: float, rho: float, mu: float, m: float) -> float
+```
+
+ISA 1932 nozzle discharge coefficient per ISO 5167-3. Valid for β = 0.3–0.8, Re_D = 7×10⁴ to 10⁷.
+
+```python
+C_venturi_nozzle(D: float, Do: float) -> float
+```
+
+Venturi nozzle discharge coefficient per ISO 5167-3. Returns a constant value of 0.9858 (independent of Re).
+
+### `nozzle_expansibility`
+
+```python
+nozzle_expansibility(D: float, Do: float, P1: float, P2: float, k: float, beta: float | None = None) -> float
+```
+
+Gas expansibility factor for nozzles and venturi nozzles per ISO 5167-3/4.
+
+### `dP_venturi_tube`
+
+```python
+dP_venturi_tube(D: float, Do: float, P1: float, P2: float) -> float
+```
+
+Permanent pressure loss for a venturi tube. Venturi tubes have lower non-recoverable loss than orifice plates (typically 5–20% of differential pressure vs. 50–80% for orifices).
+
+```python
+from fluids import C_long_radius_nozzle, C_ISA_1932_nozzle, nozzle_expansibility
+
+D, Do = 0.1, 0.065
+rho, mu, m = 1.2, 1.8e-5, 0.5  # air at ambient conditions
+
+C_lr  = C_long_radius_nozzle(D=D, Do=Do, rho=rho, mu=mu, m=m)
+C_isa = C_ISA_1932_nozzle(D=D, Do=Do, rho=rho, mu=mu, m=m)
+print(f'Long-radius nozzle C: {C_lr:.4f}')
+print(f'ISA 1932 nozzle C:    {C_isa:.4f}')
+```
+
+## Cone and Wedge Meters
+
+Cone and wedge meters are used where upstream straight pipe runs are limited, for dirty or multiphase fluids, and in low-flow applications.
+
+### Cone Meter Functions
+
+```python
+diameter_ratio_cone_meter(D: float, Dc: float) -> float
+```
+
+Calculates the equivalent beta ratio for a cone meter from the pipe and cone diameters.
+
+```python
+cone_meter_expansibility_Stewart(D: float, Dc: float, P1: float, P2: float, k: float) -> float
+```
+
+Gas expansibility factor for a cone meter per Stewart (2003).
+
+```python
+dP_cone_meter(D: float, Dc: float, P1: float, P2: float) -> float
+```
+
+Permanent pressure loss of a cone meter.
+
+### Wedge Meter Functions
+
+```python
+diameter_ratio_wedge_meter(D: float, H: float) -> float
+```
+
+Equivalent beta ratio for a wedge meter, where H is the height of the wedge obstruction.
+
+```python
+C_wedge_meter_Miller(D: float, H: float) -> float
+```
+
+Wedge meter discharge coefficient per Miller (1996).
+
+```python
+C_wedge_meter_ISO_5167_6_2017(D: float, H: float) -> float
+```
+
+Wedge meter discharge coefficient per ISO 5167-6 (2017). Returns C = 0.77 (constant within the standard's validity range).
+
+```python
+dP_wedge_meter(D: float, H: float, P1: float, P2: float) -> float
+```
+
+Permanent pressure loss of a wedge meter.
+
+```python
+from fluids import (
+    diameter_ratio_cone_meter, dP_cone_meter,
+    diameter_ratio_wedge_meter, C_wedge_meter_ISO_5167_6_2017
+)
+
+# Cone meter: 100 mm pipe, 60 mm cone
+D, Dc = 0.1, 0.06
+beta_cone = diameter_ratio_cone_meter(D=D, Dc=Dc)
+dP_loss = dP_cone_meter(D=D, Dc=Dc, P1=200e3, P2=195e3)
+print(f'Cone beta = {beta_cone:.4f}, dP loss = {dP_loss:.1f} Pa')
+
+# Wedge meter: 100 mm pipe, 40 mm wedge height
+D, H = 0.1, 0.04
+beta_wedge = diameter_ratio_wedge_meter(D=D, H=H)
+C_wedge = C_wedge_meter_ISO_5167_6_2017(D=D, H=H)
+print(f'Wedge beta = {beta_wedge:.4f}, C = {C_wedge:.4f}')
+```
+
+## Eccentric and Special Orifices
+
+ISO 15377 covers non-standard orifice geometries for special applications.
+
+### `C_eccentric_orifice_ISO_15377_1998`
+
+```python
+C_eccentric_orifice_ISO_15377_1998(D: float, Do: float) -> float
+```
+
+Discharge coefficient for an eccentric orifice (bore offset to pipe wall) per ISO 15377:1998. The eccentric bore allows solids, liquids, or gases in a two-phase stream to pass without accumulating.
+
+<ParamField path="D" type="float" required>
+  Pipe internal diameter [m].
+</ParamField>
+<ParamField path="Do" type="float" required>
+  Orifice bore diameter [m]. Valid for β = 0.46–0.84.
+</ParamField>
+
+**Returns** `C` — discharge coefficient [-].
+
+### `C_quarter_circle_orifice_ISO_15377_1998`
+
+```python
+C_quarter_circle_orifice_ISO_15377_1998(D: float, Do: float) -> float
+```
+
+Discharge coefficient for a quarter-circle (quadrant-edge) orifice per ISO 15377:1998. Used for low Reynolds number applications (Re_D = 200–300,000) where the standard sharp-edge orifice discharge coefficient is too Reynolds-number sensitive.
+
+```python
+from fluids import (
+    C_eccentric_orifice_ISO_15377_1998,
+    C_quarter_circle_orifice_ISO_15377_1998
+)
+
+D, Do = 0.1, 0.07
+
+C_ecc = C_eccentric_orifice_ISO_15377_1998(D=D, Do=Do)
+C_qc  = C_quarter_circle_orifice_ISO_15377_1998(D=D, Do=Do)
+print(f'Eccentric orifice C:      {C_ecc:.4f}')
+print(f'Quarter-circle orifice C: {C_qc:.4f}')
+```
+
+## Permanent Pressure Loss
+
+The `differential_pressure_meter_dP` function calculates the permanent (non-recoverable) pressure loss for any supported meter type:
+
+```python
+from fluids.flow_meter import differential_pressure_meter_dP
+
+# Venturi tube vs. orifice plate: compare permanent losses
+dP_measured = 5000  # Pa (measured differential)
+P1, P2 = 200e3, 200e3 - dP_measured
+
+dP_venturi = differential_pressure_meter_dP(
+    D=0.1, D2=0.06, P1=P1, P2=P2,
+    meter_type='as cast convergent venturi tube'
+)
+dP_orifice_ = differential_pressure_meter_dP(
+    D=0.1, D2=0.06, P1=P1, P2=P2, C=0.61,
+    meter_type='ISO 5167 orifice'
+)
+print(f'Venturi permanent loss: {dP_venturi:.0f} Pa')
+print(f'Orifice permanent loss: {dP_orifice_:.0f} Pa')
+```

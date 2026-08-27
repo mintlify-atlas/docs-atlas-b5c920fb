@@ -1,0 +1,387 @@
+---
+title: "Two-Phase Flow Pressure Drop — fluids.two_phase"
+sidebarTitle: "Two-Phase"
+description: "Reference for all two-phase gas-liquid pressure drop correlations in fluids.two_phase — Beggs-Brill, Friedel, Chisholm, Lockhart-Martinelli, and 15+ other methods."
+---
+
+When gas and liquid flow simultaneously through a pipe, the pressure drop is governed by complex interactions between phases that cannot be captured by single-phase equations. The `fluids.two_phase` module provides over twenty peer-reviewed correlations for predicting this frictional pressure drop, along with separate functions for the acceleration and gravitational components. A high-level dispatcher (`two_phase_dP`) selects an appropriate method automatically or accepts an explicit method name, making it straightforward to compare results across correlations.
+
+## Primary Interface
+
+The two top-level functions cover the most common use case: computing a scalar pressure drop and discovering which methods are applicable for a given set of inputs.
+
+### `two_phase_dP`
+
+```python
+two_phase_dP(
+    m: float, x: float, rhol: float, D: float, L: float = 1.0,
+    rhog: float | None = None,
+    mul: float | None = None,
+    mug: float | None = None,
+    sigma: float | None = None,
+    P: float | None = None,
+    Pc: float | None = None,
+    roughness: float = 0.0,
+    angle: float | None = None,
+    Method: str | None = None
+) -> float
+```
+
+Returns the total frictional pressure drop in Pa over pipe length `L`. If `Method` is `None`, the function selects a correlation automatically based on the available inputs. The `angle` parameter specifies the pipe inclination in degrees from horizontal; leave it as `None` (or `0`) for horizontal flow.
+
+| Parameter | Units | Description |
+|-----------|-------|-------------|
+| `m` | kg/s | Total mass flow rate |
+| `x` | — | Quality (gas mass fraction, 0–1) |
+| `rhol` | kg/m³ | Liquid phase density |
+| `D` | m | Pipe inner diameter |
+| `L` | m | Pipe length (default 1 m) |
+| `rhog` | kg/m³ | Gas phase density |
+| `mul` | Pa·s | Liquid dynamic viscosity |
+| `mug` | Pa·s | Gas dynamic viscosity |
+| `sigma` | N/m | Gas–liquid surface tension |
+| `P` | Pa | Operating pressure |
+| `Pc` | Pa | Critical pressure of fluid |
+| `roughness` | m | Absolute pipe roughness |
+| `angle` | ° | Pipe angle from horizontal |
+| `Method` | str | Correlation name (see below) |
+
+---
+
+### `two_phase_dP_methods`
+
+```python
+two_phase_dP_methods(
+    m: float, x: float, rhol: float, D: float, L: float = 1.0,
+    rhog: float | None = None,
+    mul: float | None = None,
+    mug: float | None = None,
+    sigma: float | None = None,
+    P: float | None = None,
+    Pc: float | None = None,
+    roughness: float = 0.0,
+    angle: float = 0,
+    check_ranges: bool = False
+) -> list[str]
+```
+
+Returns the list of method names that can be applied with the provided inputs. Pass the result to `two_phase_dP` as `Method` to use a specific correlation.
+
+---
+
+### Usage example
+
+```python
+from fluids import two_phase_dP, two_phase_dP_methods
+
+methods = two_phase_dP_methods(
+    m=1.0, x=0.1, rhol=800, D=0.05, L=100,
+    rhog=10, mul=5e-4, mug=2e-5, sigma=0.02
+)
+print(methods)
+
+dP = two_phase_dP(
+    m=1.0, x=0.1, rhol=800, D=0.05, L=100,
+    rhog=10, mul=5e-4, mug=2e-5, sigma=0.02,
+    Method='Friedel'
+)
+print(f'dP = {dP:.1f} Pa')
+```
+
+---
+
+## Correlation Reference
+
+All correlations below return the frictional pressure drop in Pa. Optional parameters `roughness` and `L` default to `0.0` and `1.0` m respectively unless otherwise noted.
+
+<Accordion title="Beggs_Brill — mechanistic, inclined pipe">
+```python
+Beggs_Brill(
+    m: float, x: float, rhol: float, rhog: float,
+    mul: float, mug: float, sigma: float, P: float,
+    D: float, angle: float,
+    roughness: float = 0.0, L: float = 1.0,
+    g: float = 9.80665, acceleration: bool = True
+) -> float
+```
+
+The Beggs–Brill (1973) mechanistic correlation is one of the most widely used methods in the oil and gas industry. It accounts for flow regime (segregated, transition, intermittent, distributed), pipe inclination, and an optional acceleration term. Because it is mechanistic, the gravitational and frictional components are inseparable within the result. Requires all phase properties plus `P` (used only when `acceleration=True`).
+</Accordion>
+
+<Accordion title="Friedel — general purpose">
+```python
+Friedel(
+    m: float, x: float, rhol: float, rhog: float,
+    mul: float, mug: float, sigma: float,
+    D: float, roughness: float = 0.0, L: float = 1.0
+) -> float
+```
+
+The Friedel (1979) correlation is widely regarded as one of the most accurate general-purpose methods for horizontal and upward flow. It requires surface tension in addition to phase densities and viscosities.
+</Accordion>
+
+<Accordion title="Gronnerud — refrigerant / boiling">
+```python
+Gronnerud(
+    m: float, x: float, rhol: float, rhog: float,
+    mul: float, mug: float,
+    D: float, roughness: float = 0.0, L: float = 1.0
+) -> float
+```
+
+Gronnerud's (1979) method was developed from refrigerant boiling data and is particularly suitable for evaporators.
+</Accordion>
+
+<Accordion title="Chisholm — multiplier method">
+```python
+Chisholm(
+    m: float, x: float, rhol: float, rhog: float,
+    mul: float, mug: float,
+    D: float, roughness: float = 0.0, L: float = 1.0,
+    rough_flow_rules: bool = False
+) -> float
+```
+
+The Chisholm (1973) correlation applies a two-phase multiplier to the liquid-only pressure drop. Setting `rough_flow_rules=True` applies Chisholm's modified flow rules for rough pipes. A roughness-aware variant is also available as `'Chisholm rough'` in the method list.
+</Accordion>
+
+<Accordion title="Baroczy_Chisholm — property ratio method">
+```python
+Baroczy_Chisholm(
+    m: float, x: float, rhol: float, rhog: float,
+    mul: float, mug: float,
+    D: float, roughness: float = 0.0, L: float = 1.0
+) -> float
+```
+
+Baroczy–Chisholm applies the Chisholm multiplier framework but uses property ratios rather than a constant parameter, improving accuracy across a wider range of fluids.
+</Accordion>
+
+<Accordion title="Muller_Steinhagen_Heck — interpolation-based">
+```python
+Muller_Steinhagen_Heck(
+    m: float, x: float, rhol: float, rhog: float,
+    mul: float, mug: float,
+    D: float, roughness: float = 0.0, L: float = 1.0
+) -> float
+```
+
+Müller-Steinhagen and Heck (1986) interpolate between the all-liquid and all-gas pressure drops in a simple, accurate formula that performs well across flow regimes.
+</Accordion>
+
+<Accordion title="Lombardi_Pedrocchi — surface tension based">
+```python
+Lombardi_Pedrocchi(
+    m: float, x: float, rhol: float, rhog: float,
+    sigma: float, D: float, L: float = 1.0
+) -> float
+```
+
+Requires surface tension but does not require viscosities, making it useful when viscosity data is unavailable. Does not accept a roughness argument.
+</Accordion>
+
+<Accordion title="Theissing — power-law interpolation">
+```python
+Theissing(
+    m: float, x: float, rhol: float, rhog: float,
+    mul: float, mug: float,
+    D: float, roughness: float = 0.0, L: float = 1.0
+) -> float
+```
+
+Theissing (1980) uses a three-point power-law interpolation through the single-phase limits and an intermediate two-phase value.
+</Accordion>
+
+<Accordion title="Jung_Radermacher — refrigerant boiling">
+```python
+Jung_Radermacher(
+    m: float, x: float, rhol: float, rhog: float,
+    mul: float, mug: float,
+    D: float, roughness: float = 0.0, L: float = 1.0
+) -> float
+```
+
+Developed specifically for refrigerant boiling flows. Jung and Radermacher (1989) extended the Martinelli framework with a modified two-phase multiplier.
+</Accordion>
+
+<Accordion title="Tran — microchannel">
+```python
+Tran(
+    m: float, x: float, rhol: float, rhog: float,
+    mul: float, mug: float, sigma: float,
+    D: float, roughness: float = 0.0, L: float = 1.0
+) -> float
+```
+
+Tran et al. (2000) specifically target small-diameter (microchannel) boiling flows. Surface tension is required.
+</Accordion>
+
+<Accordion title="Chen_Friedel — modified Friedel">
+```python
+Chen_Friedel(
+    m: float, x: float, rhol: float, rhog: float,
+    mul: float, mug: float, sigma: float,
+    D: float, roughness: float = 0.0, L: float = 1.0
+) -> float
+```
+
+A modification of the Friedel correlation with improved accuracy for fluids with high surface tension. Requires surface tension.
+</Accordion>
+
+<Accordion title="Zhang_Webb — reduced-pressure refrigerant">
+```python
+Zhang_Webb(
+    m: float, x: float, rhol: float,
+    mul: float, P: float, Pc: float,
+    D: float, roughness: float = 0.0, L: float = 1.0
+) -> float
+```
+
+Zhang and Webb (2001) replace density ratio with a reduced-pressure term for condensing refrigerants. Does not require `rhog` or `mug`; instead needs operating pressure `P` and critical pressure `Pc`.
+</Accordion>
+
+<Accordion title="Bankoff — simple multiplier">
+```python
+Bankoff(
+    m: float, x: float, rhol: float, rhog: float,
+    mul: float, mug: float,
+    D: float, roughness: float = 0.0, L: float = 1.0
+) -> float
+```
+
+An early and simple two-phase multiplier method that remains in use as a baseline comparison.
+</Accordion>
+
+<Accordion title="Xu_Fang — updated general purpose">
+```python
+Xu_Fang(
+    m: float, x: float, rhol: float, rhog: float,
+    mul: float, mug: float, sigma: float,
+    D: float, roughness: float = 0.0, L: float = 1.0
+) -> float
+```
+
+Xu and Fang (2014) applied a large experimental database to develop an updated general-purpose correlation. Requires surface tension.
+</Accordion>
+
+<Accordion title="Lockhart_Martinelli — separated flow model">
+```python
+Lockhart_Martinelli(
+    m: float, x: float, rhol: float, rhog: float,
+    mul: float, mug: float,
+    D: float, L: float = 1.0, Re_c: float = 2000.0
+) -> float
+```
+
+The classic Lockhart–Martinelli (1949) separated flow model. Uses a Martinelli parameter `X` to correlate two-phase multipliers. `Re_c` is the laminar–turbulent transition Reynolds number (default 2000).
+</Accordion>
+
+<Accordion title="Kim_Mudawar — mini/micro-channel universal">
+```python
+Kim_Mudawar(
+    m: float, x: float, rhol: float, rhog: float,
+    mul: float, mug: float, sigma: float,
+    D: float, L: float = 1.0
+) -> float
+```
+
+Kim and Mudawar (2012) reviewed an extensive mini/micro-channel database to derive a universal correlation. Does not accept a roughness argument.
+</Accordion>
+
+<Accordion title="Additional correlations">
+
+The following are also available and follow the same `(m, x, rhol, rhog, mul, mug, D, roughness, L)` signature unless noted:
+
+| Method name | Notes |
+|-------------|-------|
+| `Yu_France` | Yu et al. (2002), small-diameter tubes |
+| `Wang_Chiang_Lu` | Wang, Chiang & Lu (1997), refrigerant condensation |
+| `Hwang_Kim` | Hwang & Kim (2006), requires `sigma`; microchannel |
+| `Zhang_Hibiki_Mishima` | Zhang, Hibiki & Mishima (2010), requires `sigma` |
+| `Mishima_Hibiki` | Mishima & Hibiki (1996), narrow channel, requires `sigma` |
+
+</Accordion>
+
+---
+
+## Acceleration and Gravitational Components
+
+Two-phase pressure drop has three additive components: frictional, accelerational, and gravitational. The correlation functions above return the frictional (and for Beggs–Brill, the total mechanistic) term. Use these separate functions when you need the complete picture.
+
+### `two_phase_dP_acceleration`
+
+```python
+two_phase_dP_acceleration(
+    m: float, D: float,
+    xi: float, xo: float,
+    alpha_i: float, alpha_o: float,
+    rho_li: float, rho_gi: float,
+    rho_lo: float | None = None,
+    rho_go: float | None = None
+) -> float
+```
+
+Discrete calculation of the acceleration pressure drop between the inlet and outlet of a pipe segment. Inlet conditions (`xi`, `alpha_i`, `rho_li`, `rho_gi`) are required; outlet density conditions default to the inlet values if not supplied.
+
+$$\Delta P_\text{acc} = G^2\left\{\left[\frac{(1-x_o)^2}{\rho_{l,o}(1-\alpha_o)} + \frac{x_o^2}{\rho_{g,o}\alpha_o}\right] - \left[\frac{(1-x_i)^2}{\rho_{l,i}(1-\alpha_i)} + \frac{x_i^2}{\rho_{g,i}\alpha_i}\right]\right\}$$
+
+---
+
+### `two_phase_dP_gravitational`
+
+```python
+two_phase_dP_gravitational(
+    angle: float, z: float,
+    alpha_i: float, rho_li: float, rho_gi: float,
+    alpha_o: float | None = None,
+    rho_lo: float | None = None,
+    rho_go: float | None = None,
+    g: float = 9.80665
+) -> float
+```
+
+Discrete calculation of the gravitational pressure drop over a pipe segment of height change `z` (m) at inclination `angle` (degrees). Averages mixture density at inlet and outlet.
+
+$$-\Delta P_\text{grav} = g \sin\theta\, z\,\frac{\left[\alpha_o\rho_{g,o} + (1-\alpha_o)\rho_{l,o}\right] + \left[\alpha_i\rho_{g,i} + (1-\alpha_i)\rho_{l,i}\right]}{2}$$
+
+---
+
+## Flow Regime Detection
+
+### `Taitel_Dukler_regime`
+
+```python
+Taitel_Dukler_regime(
+    m: float, x: float, rhol: float, rhog: float,
+    mul: float, mug: float,
+    D: float, angle: float,
+    roughness: float = 0.0,
+    g: float = 9.80665
+) -> tuple[str, float, float, float, float]
+```
+
+Classifies the two-phase flow regime according to the Taitel–Dukler (1976) map. Returns a tuple of `(regime, X, T, F, K)`, where `regime` is one of:
+
+- `'annular'`
+- `'bubbly'`
+- `'intermittent'`
+- `'stratified wavy'`
+- `'stratified smooth'`
+
+The dimensionless groups `X`, `T`, `F`, and `K` are also returned for diagnostic purposes.
+
+```python
+from fluids import Taitel_Dukler_regime
+
+regime, X, T, F, K = Taitel_Dukler_regime(
+    m=0.6, x=0.112, rhol=915.12, rhog=2.67,
+    mul=180e-6, mug=14e-6, D=0.05,
+    roughness=0.0, angle=0
+)
+print(f'Regime: {regime}')
+print(f'X={X:.3f}, T={T:.3f}, F={F:.3f}, K={K:.3f}')
+```
+
+<Tip>
+Use `Taitel_Dukler_regime` to pick an appropriate correlation: mechanistic models like `Beggs_Brill` are most reliable in the regime they were derived for, while methods like `Friedel` are designed for annular or intermittent horizontal flow.
+</Tip>

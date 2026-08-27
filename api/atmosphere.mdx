@@ -1,0 +1,361 @@
+---
+title: "Atmospheric Models and Solar Calculations — fluids.atmosphere"
+sidebarTitle: "Atmosphere"
+description: "Reference for atmospheric property models in fluids.atmosphere — US Standard Atmosphere 1976, NRLMSISE-00, and solar irradiation calculations including sunrise/sunset."
+---
+
+The `fluids.atmosphere` module provides empirical models for computing physical properties of Earth's atmosphere across a wide range of altitudes, from below sea level up to 1000 km. Engineers use these models in aeronautics, aerospace, HVAC design, site-specific fluid property estimation, and solar energy calculations. The module covers two distinct atmospheric models — the classical US Standard Atmosphere 1976 for troposphere and stratosphere work, and the more modern NRLMSISE-00 model for high-altitude and space applications — along with a complete suite of solar position and irradiation functions.
+
+---
+
+## US Standard Atmosphere 1976
+
+The `ATMOSPHERE_1976` class implements the official US Standard Atmosphere 1976 model, which defines temperature, pressure, density, speed of sound, viscosity, thermal conductivity, and gravitational acceleration as functions of geometric altitude. It is reliable from −610 m (below sea level) up to approximately 86,000 m (0.4 Pa), covering the layers most relevant to chemical, mechanical, and civil engineering work.
+
+### Constructor
+
+```python
+ATMOSPHERE_1976(Z, dT=0.0)
+```
+
+<ParamField path="Z" type="float" required>
+  Geometric altitude above sea level, in meters (m). Valid from approximately −610 m to 86,000 m.
+</ParamField>
+
+<ParamField path="dT" type="float" default="0.0">
+  Temperature offset from standard conditions, in Kelvin (K). Used to model non-standard atmospheric days (e.g., hot or cold day deviations). Does not affect pressure computation, only T and derived properties.
+</ParamField>
+
+### Attributes
+
+After construction, the following attributes are available on the instance:
+
+| Attribute | Description | Units |
+|-----------|-------------|-------|
+| `.T` | Temperature of atmosphere | K |
+| `.P` | Pressure of atmosphere | Pa |
+| `.rho` | Mass density | kg/m³ |
+| `.v_sonic` | Speed of sound | m/s |
+| `.mu` | Dynamic viscosity | Pa·s |
+| `.k` | Thermal conductivity | W/m·K |
+| `.g` | Gravitational acceleration | m/s² |
+| `.H` | Geopotential altitude | m |
+| `.Z` | Input geometric altitude | m |
+| `.dT` | Input temperature offset | K |
+
+<Note>
+  The geopotential altitude `.H` differs from geometric altitude `.Z` because it accounts for the variation of gravitational acceleration with height. The two are related by `H = r₀·Z/(r₀+Z)`, where `r₀ = 6,356,766 m` is Earth's nominal radius.
+</Note>
+
+### Usage
+
+```python
+from fluids import ATMOSPHERE_1976
+
+# Sea level standard conditions
+atm0 = ATMOSPHERE_1976(Z=0)
+print(f'T={atm0.T:.2f} K, P={atm0.P:.1f} Pa, rho={atm0.rho:.4f} kg/m^3')
+# T=288.15 K, P=101325.0 Pa, rho=1.2250 kg/m^3
+
+# Cruising altitude (10 km) — commercial aircraft flight envelope
+atm10 = ATMOSPHERE_1976(Z=10000)
+print(f'T={atm10.T:.2f} K, P={atm10.P:.1f} Pa, rho={atm10.rho:.4f} kg/m^3')
+# T=223.25 K, P=26499.9 Pa, rho=0.4135 kg/m^3
+
+# With temperature deviation — hot day (+10 K offset)
+atm_hot = ATMOSPHERE_1976(Z=0, dT=10)
+print(f'T={atm_hot.T:.2f} K')
+# T=298.15 K
+
+# Transport and acoustic properties at 5 km
+atm5 = ATMOSPHERE_1976(Z=5000)
+print(f'mu={atm5.mu:.4e} Pa*s, k={atm5.k:.5f} W/m/K, v_sonic={atm5.v_sonic:.2f} m/s')
+# mu=1.6282e-05 Pa*s, k=0.02273 W/m/K, v_sonic=320.55 m/s
+
+# Kinematic viscosity (derived as mu/rho)
+nu = atm5.mu / atm5.rho
+print(f'nu={nu:.4e} m^2/s')
+```
+
+<Tip>
+  For wind-load or HVAC calculations requiring both density and viscosity at a site elevation, a single `ATMOSPHERE_1976(Z=elevation)` call returns all needed properties simultaneously, avoiding multiple property look-ups.
+</Tip>
+
+### Altitude layers
+
+The 1976 model divides the atmosphere into seven layers with different temperature lapse rates. Each layer has a fixed base temperature and base pressure:
+
+| Layer | Base altitude | Temperature lapse rate |
+|-------|--------------|----------------------|
+| Troposphere | 0 m | −6.5 K/km |
+| Tropopause | 11,000 m | 0 K/km (isothermal) |
+| Stratosphere I | 20,000 m | +1.0 K/km |
+| Stratosphere II | 32,000 m | +2.8 K/km |
+| Stratopause | 47,000 m | 0 K/km (isothermal) |
+| Mesosphere I | 51,000 m | −2.8 K/km |
+| Mesosphere II | 71,000 m | −2.0 K/km |
+
+---
+
+## NRLMSISE-00 Model
+
+The `ATMOSPHERE_NRLMSISE00` class implements the US Naval Research Laboratory Mass Spectrometer and Incoherent Scatter Radar Exosphere (NRLMSISE-00) model released in 2001. Unlike the 1976 standard, this model is valid from ground level all the way to 1000 km altitude and accounts for geographic location, time of year, time of day, solar activity (via the 10.7 cm solar flux index), and geomagnetic disturbance indices. It is used for satellite drag calculations, orbital mechanics, and high-altitude aerodynamics.
+
+<Warning>
+  `ATMOSPHERE_NRLMSISE00` takes on the order of ~2 ms per call and does not provide transport properties (viscosity, thermal conductivity) or a gravitational acceleration calculation. For altitudes below ~86 km with standard atmospheric conditions, `ATMOSPHERE_1976` is simpler and faster.
+</Warning>
+
+### Constructor
+
+```python
+ATMOSPHERE_NRLMSISE00(Z, latitude=0.0, longitude=0.0, day=0, seconds=0.0,
+                      f107=150.0, f107_avg=150.0,
+                      geomagnetic_disturbance_indices=None)
+```
+
+<ParamField path="Z" type="float" required>
+  Geometric altitude above sea level, in meters (m). Valid from 0 to 1,000,000 m (1000 km).
+</ParamField>
+
+<ParamField path="latitude" type="float" default="0.0">
+  Geographic latitude, between −90° and +90° [degrees].
+</ParamField>
+
+<ParamField path="longitude" type="float" default="0.0">
+  Geographic longitude, between −180° and +180° (or 0° to 360°) [degrees].
+</ParamField>
+
+<ParamField path="day" type="int" default="0">
+  Day of year, 0–366 [day].
+</ParamField>
+
+<ParamField path="seconds" type="float" default="0.0">
+  Seconds since start of day in UT1 time. Using UTC introduces no loss of accuracy [s].
+</ParamField>
+
+<ParamField path="f107" type="float" default="150.0">
+  Daily average 10.7 cm solar flux measurement. Values range roughly 70–300 sfu; 150 is a typical moderate-activity value [10⁻²² W/m²/Hz].
+</ParamField>
+
+<ParamField path="f107_avg" type="float" default="150.0">
+  81-day centered (or trailing) average of the 10.7 cm solar flux [10⁻²² W/m²/Hz].
+</ParamField>
+
+<ParamField path="geomagnetic_disturbance_indices" type="list[float]" default="None">
+  List of 7 Ap (planetary magnetic) index values. Negligible effect on most calculations; defaults to 4 for each when `None`.
+</ParamField>
+
+### Attributes
+
+| Attribute | Description | Units |
+|-----------|-------------|-------|
+| `.T` | Atmospheric temperature at altitude | K |
+| `.T_exospheric` | Exospheric temperature | K |
+| `.P` | Pressure (via ideal gas law) | Pa |
+| `.rho` | Mass density | kg/m³ |
+| `.He_density` | Number density of helium atoms | count/m³ |
+| `.O_density` | Number density of monatomic oxygen | count/m³ |
+| `.N2_density` | Number density of nitrogen molecules | count/m³ |
+| `.O2_density` | Number density of oxygen molecules | count/m³ |
+| `.Ar_density` | Number density of argon atoms | count/m³ |
+| `.H_density` | Number density of hydrogen atoms | count/m³ |
+| `.N_density` | Number density of monatomic nitrogen | count/m³ |
+| `.O_anomalous_density` | Number density of anomalous oxygen | count/m³ |
+| `.particle_density` | Total number density of all species | count/m³ |
+| `.components` | List of species names | — |
+| `.zs` | Mole fractions of each species | — |
+
+### Usage
+
+```python
+from fluids import ATMOSPHERE_NRLMSISE00
+
+# 1 km altitude, midlatitude, summer solstice
+atm = ATMOSPHERE_NRLMSISE00(Z=1000, latitude=45, longitude=-90, day=180)
+print(f'T={atm.T:.2f} K, rho={atm.rho:.4e} kg/m^3')
+
+# Very high altitude — 200 km (low earth orbit region)
+atm_heo = ATMOSPHERE_NRLMSISE00(Z=200000, latitude=0, longitude=0, day=100,
+                                  seconds=43200, f107=180.0, f107_avg=175.0)
+print(f'T={atm_heo.T:.1f} K, rho={atm_heo.rho:.3e} kg/m^3')
+print(f'He density: {atm_heo.He_density:.3e} /m^3')
+print(f'O density:  {atm_heo.O_density:.3e} /m^3')
+
+# Atmospheric composition (mole fractions) at 80 km
+atm_meso = ATMOSPHERE_NRLMSISE00(Z=80000, latitude=60, longitude=15, day=90)
+for species, z in zip(atm_meso.components, atm_meso.zs):
+    if z > 1e-6:
+        print(f'{species}: {z:.4f}')
+```
+
+---
+
+## Solar Position and Irradiation
+
+The atmosphere module wraps the `pvlib` library to expose solar geometry and irradiation calculations. These functions require `pvlib` to be installed (`pip install pvlib`). They are useful for solar panel siting, daylighting design, and any application where the position of the sun or incident radiation on a surface matters.
+
+### `solar_position`
+
+Calculates the position of the sun in the sky at a given moment and location, returning both the true and apparent (refraction-corrected) zenith and altitude angles, plus azimuth and equation of time.
+
+**Signature:**
+```python
+solar_position(moment, latitude, longitude, Z=0.0, T=298.15,
+               P=101325.0, atmos_refract=0.5667) -> list[float]
+```
+
+<ParamField path="moment" type="datetime" required>
+  A `datetime` object in UTC, or a timezone-aware `datetime` in local time. Time zone handling is critical — naive datetimes are assumed UTC.
+</ParamField>
+
+<ParamField path="latitude" type="float" required>
+  Latitude between −90° and +90° [degrees].
+</ParamField>
+
+<ParamField path="longitude" type="float" required>
+  Longitude between −180° and +180° [degrees].
+</ParamField>
+
+<ParamField path="Z" type="float" default="0.0">
+  Elevation above sea level [m].
+</ParamField>
+
+<ParamField path="T" type="float" default="298.15">
+  Air temperature at ground level [K].
+</ParamField>
+
+<ParamField path="P" type="float" default="101325.0">
+  Air pressure at ground level [Pa].
+</ParamField>
+
+<ParamField path="atmos_refract" type="float" default="0.5667">
+  Atmospheric refractivity used for refraction corrections [degrees].
+</ParamField>
+
+**Returns** a list of six floats: `[apparent_zenith, zenith, apparent_altitude, altitude, azimuth, equation_of_time]`.
+
+| Return value | Description | Units |
+|---|---|---|
+| `apparent_zenith` | Refraction-corrected angle from vertical | degrees |
+| `zenith` | True zenith angle from vertical | degrees |
+| `apparent_altitude` | Refraction-corrected elevation above horizon | degrees |
+| `altitude` | True elevation above horizon (= 90° − zenith) | degrees |
+| `azimuth` | Compass direction of sun, East of North, 0°–360° | degrees |
+| `equation_of_time` | Seconds to add to mean solar time to get apparent noon | seconds |
+
+### `sunrise_sunset`
+
+Calculates sunrise, solar noon (transit), and sunset times for a given date and location. Returns UTC `datetime` objects, or timezone-localized datetimes if a timezone-aware `moment` is supplied.
+
+**Signature:**
+```python
+sunrise_sunset(moment, latitude, longitude)
+    -> tuple[datetime, datetime, datetime]
+```
+
+Returns `(sunrise, sunset, transit)`.
+
+<Note>
+  The return order is `(sunrise, sunset, transit)` — note that `transit` (solar noon) is the third element. Sunrise and sunset accuracy is within approximately one minute due to atmospheric refraction variability.
+</Note>
+
+### `solar_irradiation`
+
+Calculates total, direct, diffuse, and ground-reflected solar irradiance on a tilted surface. Requires both `pvlib` and access to the Linke turbidity dataset (or a manually supplied value).
+
+**Signature:**
+```python
+solar_irradiation(latitude, longitude, Z, moment, surface_tilt,
+                  surface_azimuth, T=None, P=None,
+                  solar_constant=1366.1, atmos_refract=0.5667,
+                  albedo=0.25, linke_turbidity=None,
+                  extraradiation_method='spencer',
+                  airmass_model='kastenyoung1989',
+                  cache=None)
+    -> tuple[float, float, float, float, float]
+```
+
+Returns `(poa_global, poa_direct, poa_diffuse, poa_sky_diffuse, poa_ground_diffuse)` — all in W/m².
+
+### `earthsun_distance`
+
+Returns the Earth–Sun distance in astronomical units (AU) as a function of date and time, using the Reda and Andreas (2004) solar position algorithm.
+
+**Signature:**
+```python
+earthsun_distance(moment) -> float
+```
+
+Returns Earth–Sun distance in AU (approximately 0.983 AU at perihelion in January, 1.017 AU at aphelion in July).
+
+### Solar position and sunrise example
+
+```python
+from fluids import solar_position, sunrise_sunset
+import datetime
+
+# Summer solstice solar noon UTC, New York area (40°N, 74°W)
+moment = datetime.datetime(2024, 6, 21, 12, 0, 0)
+
+pos = solar_position(moment=moment, latitude=40.0, longitude=-74.0)
+apparent_zenith, zenith, apparent_alt, alt, azimuth, eqt = pos
+print(f'Apparent zenith:   {apparent_zenith:.2f} deg')
+print(f'Apparent altitude: {apparent_alt:.2f} deg')
+print(f'Azimuth:           {azimuth:.2f} deg')
+print(f'Equation of time:  {eqt:.1f} s')
+
+# Sunrise/sunset for same day (UTC output for naive datetime)
+rise, set_, transit = sunrise_sunset(moment=moment, latitude=40.0, longitude=-74.0)
+print(f'Sunrise (UTC):    {rise}')
+print(f'Solar noon (UTC): {transit}')
+print(f'Sunset (UTC):     {set_}')
+```
+
+---
+
+## Air Mass
+
+The `airmass` function integrates through an atmospheric density profile to compute the column mass of air per square metre along a given viewing angle. As the angle drops toward the horizon, the air mass increases substantially (up to 40× the zenith value), which is important for optical and radiative calculations.
+
+**Signature:**
+```python
+airmass(func, angle, H_max=86400.0, R_planet=6.371229e6, RI=1.000276) -> float
+```
+
+<ParamField path="func" type="Callable" required>
+  A callable that accepts an elevation (m) and returns the atmospheric density (kg/m³) at that altitude.
+</ParamField>
+
+<ParamField path="angle" type="float" required>
+  Angle above the horizon in degrees. 90° = straight up (minimum air mass); values near 0° approach the horizon (maximum air mass).
+</ParamField>
+
+<ParamField path="H_max" type="float" default="86400.0">
+  Maximum altitude for numerical integration [m]. The default (86.4 km) covers the entire significant-density region.
+</ParamField>
+
+<ParamField path="R_planet" type="float" default="6.371229e6">
+  Planetary radius used for geometric path curvature correction [m].
+</ParamField>
+
+<ParamField path="RI" type="float" default="1.000276">
+  Refractive index of the atmosphere (at 0.7 µm for air) assumed constant along the path [−].
+</ParamField>
+
+**Returns** the column mass of air in kg/m².
+
+```python
+from fluids import ATMOSPHERE_1976, airmass
+
+# Zenith air mass (straight up)
+m_zenith = airmass(lambda Z: ATMOSPHERE_1976(Z).rho, angle=90)
+print(f'Zenith air mass: {m_zenith:.2f} kg/m^2')
+# ~10356 kg/m^2
+
+# Air mass at 30 degrees above horizon
+m_30 = airmass(lambda Z: ATMOSPHERE_1976(Z).rho, angle=30)
+print(f'30-deg air mass: {m_30:.2f} kg/m^2')
+
+# Ratio relative to zenith
+print(f'Relative air mass at 30 deg: {m_30/m_zenith:.2f}x')
+```

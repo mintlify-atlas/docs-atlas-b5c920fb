@@ -1,0 +1,265 @@
+---
+title: "Filter and Screen Pressure Drop — fluids.filters"
+sidebarTitle: "Filters"
+description: "Reference for filter and mesh screen pressure drop correlations in fluids.filters — round wire screens, square-mesh screens, and perforated plates for gas and liquid service."
+---
+
+The `fluids.filters` module provides loss coefficient (K) correlations for screens, grills, and perforated plates in ducted flow systems. All functions return the dimensionless loss coefficient K, defined such that the pressure drop is given by ΔP = K × (ρV²/2), where V is the approach velocity upstream of the screen. The correlations are drawn from Blevins (1984) *Applied Fluid Dynamics Handbook*.
+
+## Screens and Mesh
+
+Screens and mesh panels are characterized by their open area fraction α (the fraction of the screen cross-section that is open to flow). The loss coefficient rises steeply as α decreases.
+
+### `round_edge_screen`
+
+```python
+round_edge_screen(alpha: float, Re: float, angle: float = 0.0) -> float
+```
+
+Returns the loss coefficient for a round-edged wire screen (round bar, wire mesh, or similar), optionally inclined to the flow direction. The dependence on Reynolds number is captured via linear interpolation of a tabulated β factor.
+
+<ParamField path="alpha" type="float" required>
+  Fraction of screen open to flow (open area ratio) [-]. Valid range: 0.05–0.8.
+</ParamField>
+<ParamField path="Re" type="float" required>
+  Reynolds number based on the gap spacing between wires [-]. Table range: 20–400; values outside are clamped to the nearest limit.
+</ParamField>
+<ParamField path="angle" type="float">
+  Angle of inclination of the screen to the flow direction [degrees]. `0` = screen perpendicular to flow (maximum resistance); `90` = screen parallel to flow (no resistance). Default `0.0`.
+</ParamField>
+
+**Returns** `K` — loss coefficient based on the approach velocity upstream of the screen [-].
+
+The formula is:
+$$K = \beta \frac{1 - \alpha^2}{\alpha^2} \times \gamma(\theta)$$
+
+where β is the Reynolds-number-dependent correction and γ(θ) accounts for inclination angle.
+
+```python
+from fluids import round_edge_screen
+
+# Perpendicular screen, 50% open, Re=100
+K = round_edge_screen(alpha=0.5, Re=100)
+print(f'K (perpendicular): {K:.4f}')
+# K (perpendicular): 2.1000
+
+# Same screen inclined 45°
+K_inclined = round_edge_screen(alpha=0.5, Re=100, angle=45)
+print(f'K (45° inclined):  {K_inclined:.4f}')
+# K (45° inclined):  1.0500
+```
+
+### `round_edge_open_mesh`
+
+```python
+round_edge_open_mesh(alpha: float, subtype: str = "diamond pattern wire", angle: float = 0.0) -> float
+```
+
+Returns the loss coefficient for a round-edged open net or coarse mesh. Intended for high open-area configurations (α = 0.85–1.0) where the flow resistance is low. Four mesh patterns are supported, each with a distinct empirical formula.
+
+<ParamField path="alpha" type="float" required>
+  Fraction of mesh open to flow [-]. Valid range: 0.85–1.0.
+</ParamField>
+<ParamField path="subtype" type="str">
+  Type of mesh pattern. One of:
+  - `'round bar screen'`: K = (0.95 + 0.2*(1−α))*(1−α)
+  - `'diamond pattern wire'`: K = (0.67 + 1.3*(1−α))*(1−α)
+  - `'knotted net'`: K = (0.70 + 4.9*(1−α))*(1−α)
+  - `'knotless net'`: K = (0.72 + 2.1*(1−α))*(1−α)
+
+  Default `"diamond pattern wire"`.
+</ParamField>
+<ParamField path="angle" type="float">
+  Angle of inclination [degrees]. Default `0.0`.
+</ParamField>
+
+**Returns** `K` — loss coefficient based on approach velocity [-].
+
+<Note>
+Flow should be turbulent (Re > 500) for these correlations. For laminar or transition-regime flow, use `round_edge_screen` with the appropriate Re.
+</Note>
+
+```python
+from fluids import round_edge_open_mesh
+
+# Diamond wire at 96% open area, no inclination
+K = round_edge_open_mesh(alpha=0.96)
+print(f'Diamond mesh K (perpendicular): {K:.5f}')
+
+# Knotted net at 96% open, inclined 33°
+K_net = round_edge_open_mesh(alpha=0.96, subtype='knotted net', angle=33.0)
+print(f'Knotted net K (33° inclined):   {K_net:.5f}')
+```
+
+### `square_edge_screen`
+
+```python
+square_edge_screen(alpha: float) -> float
+```
+
+Returns the loss coefficient for a square-edged wire screen, square bar screen, or perforated plate with square (sharp) edges. Unlike the round-edge screens, this correlation shows no Reynolds number dependence and is based entirely on open area fraction via tabular interpolation.
+
+<ParamField path="alpha" type="float" required>
+  Fraction of screen open to flow [-]. Valid range approximately 0.05–1.0. The table extends down to α = 0.0016 (K = 1,024,000) and up to α = 1.0 (K = 0).
+</ParamField>
+
+**Returns** `K` — loss coefficient based on approach velocity [-].
+
+```python
+from fluids import square_edge_screen
+
+# Compare loss at different open area fractions
+for alpha in [0.2, 0.4, 0.6, 0.8, 0.99]:
+    K = square_edge_screen(alpha)
+    print(f'alpha={alpha:.2f}  K={K:.2f}')
+# alpha=0.20  K=52.00
+# alpha=0.40  K=7.70
+# alpha=0.60  K=2.00
+# alpha=0.80  K=0.53
+# alpha=0.99  K=0.01
+```
+
+## Grills and Perforated Plates with Thickness
+
+Grill and perforated plate correlations add a friction term when the flow length through the openings is significant (typically when l > 50 × Dh). When l and Dh are not provided, the friction contribution is omitted.
+
+### `square_edge_grill`
+
+```python
+square_edge_grill(alpha: float, l: float | None = None, Dh: float | None = None, fd: float | None = None) -> float
+```
+
+Returns the loss coefficient for a square-edged grill, thick screen, or perforated plate with squared edges.
+
+**Without friction term (l ≤ 50 Dh or parameters not supplied):**
+$$K = \frac{0.5(1 - \alpha) + (1 - \alpha^2)}{\alpha^2}$$
+
+**With friction term (l > 50 Dh and all of l, Dh, fd supplied):**
+$$K = \frac{0.5(1-\alpha) + (1-\alpha^2) + f_d l/D_h}{\alpha^2}$$
+
+<ParamField path="alpha" type="float" required>
+  Fraction of grill open to flow [-].
+</ParamField>
+<ParamField path="l" type="float">
+  Thickness of the grill or plate [m]. Required for the friction correction.
+</ParamField>
+<ParamField path="Dh" type="float">
+  Hydraulic diameter of the individual openings in the grill [m]. Required for the friction correction.
+</ParamField>
+<ParamField path="fd" type="float">
+  Darcy friction factor for flow through the channels [-]. Required for the friction correction.
+</ParamField>
+
+**Returns** `K` — loss coefficient based on approach velocity [-].
+
+```python
+from fluids import square_edge_grill
+
+# Thin grill (no friction term)
+K_thin = square_edge_grill(alpha=0.45)
+print(f'Thin grill K:  {K_thin:.4f}')
+# Thin grill K:  5.2963
+
+# Thick grill with friction correction
+K_thick = square_edge_grill(alpha=0.45, l=0.15, Dh=0.002, fd=0.0185)
+print(f'Thick grill K: {K_thick:.4f}')
+# Thick grill K: 12.1481
+```
+
+### `round_edge_grill`
+
+```python
+round_edge_grill(alpha: float, l: float | None = None, Dh: float | None = None, fd: float | None = None) -> float
+```
+
+Returns the loss coefficient for a round-edged grill or perforated plate. The base K value (without friction) is obtained by cubic spline interpolation of tabulated data for α = 0.3–0.7.
+
+**Without friction term:**
+$$K = K_{table}(\alpha)$$
+
+**With friction term (l > 50 Dh):**
+$$K = K_{table}(\alpha) + \frac{f_d l}{\alpha^2 D_h}$$
+
+<ParamField path="alpha" type="float" required>
+  Fraction of grill open to flow [-]. Must be between 0.3 and 0.7 for interpolation; outside this range the correlation is unreliable.
+</ParamField>
+<ParamField path="l" type="float">
+  Thickness of the grill [m].
+</ParamField>
+<ParamField path="Dh" type="float">
+  Hydraulic diameter of openings [m].
+</ParamField>
+<ParamField path="fd" type="float">
+  Darcy friction factor [-].
+</ParamField>
+
+**Returns** `K` — loss coefficient based on approach velocity [-].
+
+```python
+from fluids import round_edge_grill
+
+# Thin round-edge grill
+K_thin = round_edge_grill(alpha=0.4)
+print(f'Thin round grill K:  {K_thin:.4f}')
+# Thin round grill K:  1.0000
+
+# Thick round grill with friction
+K_thick = round_edge_grill(alpha=0.4, l=0.15, Dh=0.002, fd=0.0185)
+print(f'Thick round grill K: {K_thick:.5f}')
+# Thick round grill K: 9.67188
+```
+
+## Pressure Drop Calculation
+
+Once K is known, the pressure drop across the screen or grill is:
+
+$$\Delta P = K \cdot \frac{1}{2} \rho V^2$$
+
+where V is the approach velocity upstream (before) the screen.
+
+```python
+from fluids import round_edge_screen, square_edge_screen, square_edge_grill
+
+# Operating conditions
+rho = 1.2    # kg/m³, air
+V = 5.0      # m/s, approach velocity
+
+# Screen options at 50% open area
+K_round  = round_edge_screen(alpha=0.5, Re=200)
+K_square = square_edge_screen(alpha=0.5)
+
+dP_round  = K_round  * 0.5 * rho * V**2
+dP_square = K_square * 0.5 * rho * V**2
+
+print(f'Round wire screen:   K={K_round:.2f},  ΔP={dP_round:.1f} Pa')
+print(f'Square edge screen:  K={K_square:.2f},  ΔP={dP_square:.1f} Pa')
+
+# Grill comparison
+K_sq_grill = square_edge_grill(alpha=0.5)
+dP_grill   = K_sq_grill * 0.5 * rho * V**2
+print(f'Square edge grill:   K={K_sq_grill:.2f},  ΔP={dP_grill:.1f} Pa')
+```
+
+## Function Summary
+
+<CardGroup cols={2}>
+  <Card title="round_edge_screen" icon="grid">
+    Round-edged wire/bar screen. Re-dependent. Supports angular inclination. α = 0.05–0.80.
+  </Card>
+  <Card title="round_edge_open_mesh" icon="grid-2">
+    Coarse open mesh/net. Four pattern subtypes. Turbulent flow only. α = 0.85–1.0.
+  </Card>
+  <Card title="square_edge_screen" icon="table">
+    Square-edged screen or perforated plate. Table interpolation, Re-independent. Wide α range.
+  </Card>
+  <Card title="square_edge_grill" icon="table-cells">
+    Square-edged grill or thick plate. Optional friction term for long channels.
+  </Card>
+  <Card title="round_edge_grill" icon="circle-nodes">
+    Round-edged grill. Spline interpolation. Friction term available. α = 0.3–0.7.
+  </Card>
+</CardGroup>
+
+<Tip>
+For perforated plates used as flow distributors in vessels or heat exchangers, `square_edge_screen` is the most commonly applicable function. The open area fraction α can be estimated from the hole diameter and pitch: α = (π/4)(d_hole/pitch)² for a square pitch arrangement.
+</Tip>

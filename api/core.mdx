@@ -1,0 +1,763 @@
+---
+title: "Dimensionless Numbers and Fluid Utilities — fluids.core"
+sidebarTitle: "Core"
+description: "Reference for all 35+ dimensionless groups and fluid property utilities in fluids.core — Reynolds, Prandtl, Mach, Weber, Froude, and thermal/acoustic helper functions."
+---
+
+The `fluids.core` module is the central library of dimensionless groups and fundamental fluid-property utilities used throughout chemical, mechanical, and civil engineering. It provides over 35 dimensionless numbers — from the ubiquitous Reynolds and Prandtl numbers to specialist groups like the Bejan, Ohnesorge, and Morton numbers — as well as thermal diffusivity and ideal-gas speed-of-sound helpers. Functions accept SI units exclusively and return `float`. Many dimensionless groups accept multiple input combinations (e.g., either `rho`/`mu` or the kinematic viscosity `nu`) to match whatever properties are available in a given calculation context.
+
+---
+
+## Thermal and Acoustic Utilities
+
+These two helper functions compute derived thermophysical properties commonly needed before evaluating dimensionless groups.
+
+### `thermal_diffusivity`
+
+Computes thermal diffusivity α = k / (ρ · Cₚ), the ratio of thermal conductivity to the volumetric heat capacity. It governs how quickly temperature disturbances diffuse through a medium and appears in the Fourier, Prandtl, Peclet, Lewis, and Bejan numbers.
+
+**Signature:**
+```python
+thermal_diffusivity(k, rho, Cp) -> float
+```
+
+<ParamField path="k" type="float" required>
+  Thermal conductivity [W/m·K].
+</ParamField>
+
+<ParamField path="rho" type="float" required>
+  Density [kg/m³].
+</ParamField>
+
+<ParamField path="Cp" type="float" required>
+  Specific heat capacity [J/kg·K].
+</ParamField>
+
+Returns thermal diffusivity **α** in m²/s.
+
+---
+
+### `c_ideal_gas`
+
+Computes the speed of sound in an ideal gas as `c = sqrt(k · R_specific · T)`, where `R_specific = R · 1000 / MW`. Used in Mach number calculations and compressible flow analysis.
+
+**Signature:**
+```python
+c_ideal_gas(T, k, MW) -> float
+```
+
+<ParamField path="T" type="float" required>
+  Temperature of the gas [K].
+</ParamField>
+
+<ParamField path="k" type="float" required>
+  Isentropic exponent (ratio of specific heats, Cp/Cv) [−].
+</ParamField>
+
+<ParamField path="MW" type="float" required>
+  Molecular weight of the gas [g/mol].
+</ParamField>
+
+Returns speed of sound **c** in m/s.
+
+---
+
+### Example
+
+```python
+from fluids.core import thermal_diffusivity, c_ideal_gas
+
+# Thermal diffusivity of liquid water at ~25°C
+alpha = thermal_diffusivity(k=0.6, rho=1000, Cp=4200)
+print(f'alpha = {alpha:.3e} m^2/s')
+# alpha = 1.429e-07 m^2/s
+
+# Speed of sound in air at 20°C (MW in g/mol)
+c = c_ideal_gas(T=293, k=1.4, MW=0.02897 * 1000)  # MW must be in g/mol
+print(f'c = {c:.1f} m/s')
+# c ≈ 343 m/s
+
+# Prandtl number of water needs alpha — example combining the two
+mu = 8.9e-4    # Pa·s
+Pr = mu / (1000 * alpha)
+print(f'Pr = {Pr:.1f}')  # ≈ 6.2
+```
+
+<Note>
+  `c_ideal_gas` expects molecular weight in **g/mol** (e.g., 28.96 for air, not 0.02896 kg/mol). The function internally converts to J/(kg·K) using `R_specific = R × 1000 / MW`.
+</Note>
+
+---
+
+## Dimensionless Numbers
+
+All dimensionless number functions return a single `float`. Parameters marked *optional* mean the function can accept alternative input sets — an error is raised if no valid combination of inputs is provided.
+
+### Transport and Flow
+
+These numbers characterise momentum, heat, and mass transfer in flowing fluids.
+
+<Accordion title="Reynolds — Re">
+
+Ratio of inertial to viscous forces. The most fundamental dimensionless group in fluid mechanics, governing the laminar-to-turbulent transition.
+
+```python
+Reynolds(V, D, rho=None, mu=None, nu=None) -> float
+```
+
+**Re = ρVD/μ = VD/ν**
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `V` | Fluid velocity | m/s |
+| `D` | Characteristic diameter or length | m |
+| `rho` | Density *(alternative to nu)* | kg/m³ |
+| `mu` | Dynamic viscosity *(alternative to nu)* | Pa·s |
+| `nu` | Kinematic viscosity *(alternative to rho+mu)* | m²/s |
+
+</Accordion>
+
+<Accordion title="Prandtl — Pr">
+
+Ratio of momentum diffusivity to thermal diffusivity. Determines the relative thickness of velocity and thermal boundary layers.
+
+```python
+Prandtl(Cp=None, k=None, mu=None, nu=None, rho=None, alpha=None) -> float
+```
+
+**Pr = μCₚ/k = ν/α**
+
+Accepts either `(Cp, k, mu)`, `(nu, rho, k, Cp)`, or `(nu, alpha)`.
+
+</Accordion>
+
+<Accordion title="Peclet — heat and mass">
+
+The heat-transfer Peclet number is the product Re × Pr; it measures the ratio of advective to diffusive heat transport.
+
+```python
+Peclet_heat(V, L, rho=None, Cp=None, k=None, alpha=None) -> float
+```
+
+The mass-transfer Peclet number uses the mass diffusivity D instead.
+
+```python
+Peclet_mass(V, L, D) -> float
+```
+
+**Pe = VL/α** (heat) or **Pe = VL/D** (mass)
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `V` | Velocity | m/s |
+| `L` | Characteristic length | m |
+| `alpha` | Thermal diffusivity *(heat)* | m²/s |
+| `D` | Mass diffusivity *(mass)* | m²/s |
+
+</Accordion>
+
+<Accordion title="Fourier — heat and mass">
+
+Dimensionless time for transient heat (or mass) conduction problems. A high Fourier number indicates that heat has diffused well relative to the body size.
+
+```python
+Fourier_heat(t, L, rho=None, Cp=None, k=None, alpha=None) -> float
+Fourier_mass(t, L, D) -> float
+```
+
+**Fo = αt/L²** (heat) or **Fo = Dt/L²** (mass)
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `t` | Time | s |
+| `L` | Characteristic length | m |
+
+</Accordion>
+
+<Accordion title="Graetz — heat">
+
+Used in heat transfer in pipe entrance regions. Relates the tube length to the thermal entry length.
+
+```python
+Graetz_heat(V, D, x, rho=None, Cp=None, k=None, alpha=None) -> float
+```
+
+**Gz = (D/x) · Re · Pr**
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `V` | Velocity | m/s |
+| `D` | Pipe diameter | m |
+| `x` | Distance from pipe entrance | m |
+
+</Accordion>
+
+<Accordion title="Schmidt — Sc">
+
+Ratio of momentum diffusivity to mass diffusivity. The mass-transfer analogue of the Prandtl number.
+
+```python
+Schmidt(D, mu=None, nu=None, rho=None) -> float
+```
+
+**Sc = ν/D = μ/(ρD)**
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `D` | Mass diffusivity | m²/s |
+| `mu` | Dynamic viscosity | Pa·s |
+| `rho` | Density | kg/m³ |
+| `nu` | Kinematic viscosity *(alternative)* | m²/s |
+
+</Accordion>
+
+<Accordion title="Lewis — Le">
+
+Ratio of thermal diffusivity to mass diffusivity. Governs the relative rates of heat and mass transfer in combined problems such as evaporative cooling.
+
+```python
+Lewis(D, alpha=None, Cp=None, k=None, rho=None) -> float
+```
+
+**Le = α/D = Sc/Pr**
+
+</Accordion>
+
+---
+
+### Mechanics and Dynamics
+
+These numbers characterise flow regimes involving inertia, gravity, surface tension, and compressibility.
+
+<Accordion title="Weber — We">
+
+Ratio of inertial force to surface tension force. Used in bubble dynamics, droplet breakup, and two-phase flow.
+
+```python
+Weber(V, L, rho, sigma) -> float
+```
+
+**We = ρV²L/σ**
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `V` | Velocity | m/s |
+| `L` | Characteristic length (e.g., bubble diameter) | m |
+| `rho` | Fluid density | kg/m³ |
+| `sigma` | Surface tension | N/m |
+
+</Accordion>
+
+<Accordion title="Mach — Ma">
+
+Ratio of flow velocity to the local speed of sound. Governs compressibility effects; Ma < 0.3 is typically treated as incompressible.
+
+```python
+Mach(V, c) -> float
+```
+
+**Ma = V/c**
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `V` | Fluid velocity | m/s |
+| `c` | Speed of sound in fluid | m/s |
+
+</Accordion>
+
+<Accordion title="Froude — Fr">
+
+Ratio of inertial to gravitational forces. Central to open-channel flow, ship hull design, and free-surface phenomena.
+
+```python
+Froude(V, L, g=9.80665, squared=False) -> float
+```
+
+**Fr = V / √(gL)**  (or Fr² = V²/(gL) when `squared=True`)
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `V` | Velocity | m/s |
+| `L` | Characteristic length (e.g., depth) | m |
+| `g` | Gravitational acceleration | m/s² |
+| `squared` | Return Fr² instead of Fr | bool |
+
+</Accordion>
+
+<Accordion title="Froude densimetric — Fr_d">
+
+Modified Froude number for stratified two-fluid systems, accounting for the density difference between layers.
+
+```python
+Froude_densimetric(V, L, rho1, rho2, heavy=True, g=9.80665) -> float
+```
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `V` | Velocity | m/s |
+| `L` | Characteristic length | m |
+| `rho1` | Density of fluid 1 | kg/m³ |
+| `rho2` | Density of fluid 2 | kg/m³ |
+| `heavy` | If True, `rho1` is the heavy phase | bool |
+
+</Accordion>
+
+<Accordion title="Euler — Eu">
+
+Ratio of pressure drop to the dynamic pressure of the flow. Used in pressure-drop correlations for fittings and flow obstructions.
+
+```python
+Euler(dP, rho, V) -> float
+```
+
+**Eu = ΔP / (ρV²)**
+
+</Accordion>
+
+<Accordion title="Strouhal — St">
+
+Ratio of oscillation frequency to mean flow velocity divided by characteristic length. Describes vortex shedding and oscillatory flows.
+
+```python
+Strouhal(f, L, V) -> float
+```
+
+**St = fL/V**
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `f` | Oscillation frequency | Hz |
+| `L` | Characteristic length | m |
+| `V` | Flow velocity | m/s |
+
+</Accordion>
+
+<Accordion title="Capillary — Ca">
+
+Ratio of viscous drag to surface tension. Used in microfluidics, coating flows, and droplet displacement problems.
+
+```python
+Capillary(V, mu, sigma) -> float
+```
+
+**Ca = μV/σ**
+
+</Accordion>
+
+---
+
+### Heat and Mass Transfer
+
+These numbers appear in heat exchanger, natural convection, and mass-transfer correlations.
+
+<Accordion title="Grashof — Gr">
+
+Ratio of buoyancy to viscous forces in natural convection. Used in free convection correlations, often in the combination Ra = Gr × Pr.
+
+```python
+Grashof(L, beta, T1, T2=0, rho=None, mu=None, nu=None, g=9.80665) -> float
+```
+
+**Gr = gβ|T₁−T₂|L³/ν²**
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `L` | Characteristic length | m |
+| `beta` | Volumetric thermal expansion coefficient | 1/K |
+| `T1` | Surface (or film) temperature | K |
+| `T2` | Bulk temperature (default 0, supply difference to T1) | K |
+| `rho` | Density *(alternative to nu)* | kg/m³ |
+| `mu` | Dynamic viscosity *(alternative to nu)* | Pa·s |
+| `nu` | Kinematic viscosity *(alternative)* | m²/s |
+
+</Accordion>
+
+<Accordion title="Rayleigh — Ra">
+
+Product of Grashof and Prandtl numbers; governs buoyancy-driven heat transfer. Determines transition from laminar to turbulent natural convection.
+
+```python
+Rayleigh(Pr, Gr) -> float
+```
+
+**Ra = Pr × Gr**
+
+</Accordion>
+
+<Accordion title="Nusselt — Nu">
+
+Ratio of convective to conductive heat transfer at a surface. The primary output of forced and free convection correlations.
+
+```python
+Nusselt(h, L, k) -> float
+```
+
+**Nu = hL/k**
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `h` | Convective heat transfer coefficient | W/m²·K |
+| `L` | Characteristic length | m |
+| `k` | Thermal conductivity of fluid | W/m·K |
+
+</Accordion>
+
+<Accordion title="Sherwood — Sh">
+
+Mass-transfer analogue of Nusselt number. Ratio of convective to diffusive mass transfer at a surface.
+
+```python
+Sherwood(K, L, D) -> float
+```
+
+**Sh = KL/D**
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `K` | Mass transfer coefficient | m/s |
+| `L` | Characteristic length | m |
+| `D` | Mass diffusivity | m²/s |
+
+</Accordion>
+
+<Accordion title="Biot — Bi">
+
+Ratio of surface convective resistance to internal conductive resistance. Determines whether a lumped-capacitance assumption is valid (Bi < 0.1).
+
+```python
+Biot(h, L, k) -> float
+```
+
+**Bi = hL/k**  (same form as Nu, but k is the solid's conductivity)
+
+</Accordion>
+
+<Accordion title="Stanton — St">
+
+Modified Nusselt number normalised by the Reynolds and Prandtl numbers. Represents the ratio of heat transferred to the thermal capacity of the flow.
+
+```python
+Stanton(h, V, rho, Cp) -> float
+```
+
+**St = h / (ρVCₚ)**
+
+</Accordion>
+
+<Accordion title="Eckert — Ec">
+
+Ratio of kinetic energy in the flow to the enthalpy difference. Important in high-speed and viscous dissipation analyses.
+
+```python
+Eckert(V, Cp, dT) -> float
+```
+
+**Ec = V² / (CₚΔT)**
+
+</Accordion>
+
+<Accordion title="Jakob — Ja">
+
+Ratio of sensible heat to latent heat in phase-change processes. Used in boiling and condensation heat transfer.
+
+```python
+Jakob(Cp, Hvap, Te) -> float
+```
+
+**Ja = Cₚ · Tₑ / Hᵥₐₚ**
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `Cp` | Specific heat of liquid | J/kg·K |
+| `Hvap` | Heat of vaporisation | J/kg |
+| `Te` | Excess temperature above saturation | K |
+
+</Accordion>
+
+---
+
+### Particles and Multiphase Flow
+
+These numbers describe behaviour at interfaces, in dispersed-phase flows, and in particle-laden systems.
+
+<Accordion title="Bond — Bo (Eötvös number)">
+
+Ratio of gravitational to surface tension forces. Determines whether gravity or surface tension dominates the shape and behaviour of bubbles and droplets.
+
+```python
+Bond(rhol, rhog, sigma, L) -> float
+```
+
+**Bo = (ρₗ − ρ_g) g L² / σ**
+
+</Accordion>
+
+<Accordion title="Confinement — Co">
+
+Ratio of capillary length to channel diameter. Used in micro-channel two-phase flow to determine whether bubbles fill the channel.
+
+```python
+Confinement(D, rhol, rhog, sigma, g=9.80665) -> float
+```
+
+</Accordion>
+
+<Accordion title="Morton — Mo">
+
+Combination of density, viscosity, and surface tension that, together with the Bond number, uniquely determines the terminal shape of a rising bubble or falling droplet.
+
+```python
+Morton(rhol, rhog, mul, sigma, g=9.80665) -> float
+```
+
+**Mo = g μₗ⁴ (ρₗ − ρ_g) / (ρₗ² σ³)**
+
+</Accordion>
+
+<Accordion title="Archimedes — Ar">
+
+Ratio of gravitational (buoyancy) force to viscous drag force on a particle. Used to determine settling velocity and fluidisation regimes.
+
+```python
+Archimedes(L, rhof, rhop, mu, g=9.80665) -> float
+```
+
+**Ar = L³ ρ_f (ρₚ − ρ_f) g / μ²**
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `L` | Particle characteristic length (diameter) | m |
+| `rhof` | Fluid density | kg/m³ |
+| `rhop` | Particle density | kg/m³ |
+| `mu` | Fluid viscosity | Pa·s |
+
+</Accordion>
+
+<Accordion title="Drag — Cd">
+
+Dimensionless drag force coefficient on a body moving through a fluid. Relates the drag force to the dynamic pressure and frontal area.
+
+```python
+Drag(F, A, V, rho) -> float
+```
+
+**Cd = 2F / (ρV²A)**
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `F` | Drag force | N |
+| `A` | Frontal (projected) area | m² |
+| `V` | Velocity | m/s |
+| `rho` | Fluid density | kg/m³ |
+
+</Accordion>
+
+<Accordion title="Stokes number — Stk">
+
+Ratio of particle stopping distance to a characteristic dimension of an obstacle. Governs whether particles follow fluid streamlines (Stk ≪ 1) or impact surfaces (Stk ≫ 1).
+
+```python
+Stokes_number(V, Dp, D, rhop, mu) -> float
+```
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `V` | Fluid velocity upstream | m/s |
+| `Dp` | Particle diameter | m |
+| `D` | Characteristic obstacle dimension | m |
+| `rhop` | Particle density | kg/m³ |
+| `mu` | Fluid dynamic viscosity | Pa·s |
+
+</Accordion>
+
+<Accordion title="Knudsen — Kn">
+
+Ratio of mean free path to a characteristic flow dimension. Determines whether continuum fluid mechanics applies (Kn ≪ 1) or whether molecular effects are important (Kn ≥ 0.01).
+
+```python
+Knudsen(path, L) -> float
+```
+
+**Kn = λ / L**
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `path` | Mean free path of the molecules | m |
+| `L` | Characteristic flow length | m |
+
+</Accordion>
+
+<Accordion title="Ohnesorge — Oh">
+
+Ratio of viscous forces to the geometric mean of inertial and surface tension forces. Used to characterise liquid jet breakup and atomisation.
+
+```python
+Ohnesorge(L, rho, mu, sigma) -> float
+```
+
+**Oh = μ / √(ρσL)**
+
+</Accordion>
+
+<Accordion title="Suratman — Su">
+
+Inverse square of the Ohnesorge number. Represents the ratio of surface tension and inertial forces to viscous forces squared.
+
+```python
+Suratman(L, rho, mu, sigma) -> float
+```
+
+**Su = ρσL / μ² = 1/Oh²**
+
+</Accordion>
+
+---
+
+### Equipment Numbers
+
+These groups are used in pump, mixer, pipe, and porous-media equipment design.
+
+<Accordion title="Power number — Po (Np)">
+
+Ratio of drag force on a mixer impeller to inertial force. Used with the Reynolds number to determine mixer power draw.
+
+```python
+Power_number(P, L, N, rho) -> float
+```
+
+**Po = P / (ρ N³ L⁵)**
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `P` | Power consumed by the impeller | W |
+| `L` | Impeller diameter | m |
+| `N` | Impeller rotation speed | 1/s (rev/s) |
+| `rho` | Fluid density | kg/m³ |
+
+</Accordion>
+
+<Accordion title="Hagen — Hg">
+
+Product of (fd/2) and Re². Notable because it does not contain velocity; useful for backward design starting from a known pressure drop specification.
+
+```python
+Hagen(Re, fd) -> float
+```
+
+**Hg = (fd/2) × Re²**
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `Re` | Reynolds number | − |
+| `fd` | Darcy friction factor | − |
+
+</Accordion>
+
+<Accordion title="Bejan — Be_L and Be_p">
+
+Dimensionless pressure drop numbers for porous media and convective flows. `Bejan_L` is referenced to a length scale; `Bejan_p` is referenced to permeability.
+
+```python
+Bejan_L(dP, L, mu, alpha) -> float   # Be_L = ΔP·L²/(μ·α)
+Bejan_p(dP, K, mu, alpha) -> float   # Be_p = ΔP·K/(μ·α)
+```
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `dP` | Pressure drop | Pa |
+| `L` | Characteristic length | m |
+| `K` | Permeability | m² |
+| `mu` | Dynamic viscosity | Pa·s |
+| `alpha` | Thermal diffusivity | m²/s |
+
+</Accordion>
+
+<Accordion title="Cavitation — Ca">
+
+Ratio of available net positive pressure to the dynamic pressure. Values below zero indicate cavitation risk.
+
+```python
+Cavitation(P, Psat, rho, V) -> float
+```
+
+**Ca = (P − Pₛₐₜ) / (½ρV²)**
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `P` | Local static pressure | Pa |
+| `Psat` | Vapour pressure of the liquid | Pa |
+| `rho` | Liquid density | kg/m³ |
+| `V` | Flow velocity | m/s |
+
+</Accordion>
+
+---
+
+## Combined Example
+
+The following snippet demonstrates how several dimensionless numbers can be evaluated together to characterise a typical liquid pipe flow and multiphase scenario:
+
+```python
+from fluids import Reynolds, Mach, Weber, Froude
+from fluids.core import thermal_diffusivity, c_ideal_gas, Prandtl, Grashof, Nusselt
+
+# --- Pipe flow: water at 20°C, 50 mm ID, 2 m/s ---
+rho_water = 998.0   # kg/m^3
+mu_water  = 1.0e-3  # Pa·s
+D_pipe    = 0.05    # m
+
+Re = Reynolds(V=2.0, D=D_pipe, rho=rho_water, mu=mu_water)
+print(f'Reynolds number: {Re:.0f}')          # 99800 → turbulent
+
+# --- Compressible gas: air at 20°C ---
+c_air = c_ideal_gas(T=293.15, k=1.4, MW=28.97)
+Ma = Mach(V=340.0, c=c_air)
+print(f'Mach number:     {Ma:.3f}')          # ≈ 0.991
+
+# --- Two-phase: water bubble, 5 mm diameter ---
+We = Weber(V=2.0, L=0.005, rho=rho_water, sigma=0.0728)
+print(f'Weber number:    {We:.2f}')          # ≈ 274 → bubble breakup likely
+
+# --- Open channel flow: 1 m deep ---
+Fr = Froude(V=2.0, L=1.0)
+print(f'Froude number:   {Fr:.3f}')          # ≈ 0.639 → subcritical
+
+# --- Natural convection of air over a 0.5 m vertical plate ---
+alpha_air = thermal_diffusivity(k=0.026, rho=1.204, Cp=1005.0)
+Pr_air = Prandtl(Cp=1005.0, k=0.026, mu=1.81e-5)
+Gr_air = Grashof(L=0.5, beta=1/293.15, T1=333.15, T2=293.15,
+                 rho=1.204, mu=1.81e-5)
+Ra_air = Pr_air * Gr_air
+print(f'Prandtl:         {Pr_air:.3f}')
+print(f'Grashof:         {Gr_air:.3e}')
+print(f'Rayleigh:        {Ra_air:.3e}')
+```
+
+<Tip>
+  Most dimensionless groups in `fluids.core` are importable directly from the top-level `fluids` package: `from fluids import Reynolds, Prandtl, ...`. The `fluids.core` sub-module path also works for explicit imports.
+</Tip>
+
+---
+
+## Quick Reference
+
+<CardGroup cols={2}>
+  <Card title="Transport / Flow" icon="droplet">
+    `Reynolds`, `Peclet_heat`, `Peclet_mass`, `Fourier_heat`, `Fourier_mass`, `Graetz_heat`, `Schmidt`, `Lewis`, `Prandtl`
+  </Card>
+  <Card title="Mechanics / Dynamics" icon="gauge-high">
+    `Weber`, `Mach`, `Froude`, `Froude_densimetric`, `Euler`, `Strouhal`, `Capillary`
+  </Card>
+  <Card title="Heat / Mass Transfer" icon="temperature-half">
+    `Grashof`, `Rayleigh`, `Nusselt`, `Sherwood`, `Biot`, `Stanton`, `Eckert`, `Jakob`
+  </Card>
+  <Card title="Particles / Multiphase" icon="layer-group">
+    `Bond`, `Confinement`, `Morton`, `Archimedes`, `Drag`, `Stokes_number`, `Knudsen`, `Ohnesorge`, `Suratman`
+  </Card>
+  <Card title="Equipment" icon="gear">
+    `Power_number`, `Hagen`, `Bejan_L`, `Bejan_p`, `Cavitation`
+  </Card>
+  <Card title="Utilities" icon="wrench">
+    `thermal_diffusivity`, `c_ideal_gas`, `Dean`, `Boiling`, `relative_roughness`
+  </Card>
+</CardGroup>

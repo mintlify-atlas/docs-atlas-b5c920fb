@@ -1,0 +1,253 @@
+---
+title: "Friction Factor Correlations — fluids.friction"
+sidebarTitle: "Friction"
+description: "Reference for 30+ Darcy-Weisbach friction factor correlations — laminar, smooth and rough turbulent, helical coil, and Crane fully-turbulent friction."
+---
+
+The `fluids.friction` module provides a comprehensive library of single-phase friction factor correlations for internal pipe flow. It covers the full Reynolds number range — from the exact laminar solution through smooth- and rough-pipe turbulent regimes — and extends to curved geometries such as helical coils. All functions return the dimensionless Darcy-Weisbach (Moody) friction factor by default, which is four times the Fanning friction factor. The module also includes material roughness data, pressure-drop utilities, and the Crane TP-410 fully-turbulent friction factor used in valve loss coefficient calculations.
+
+## Primary Interface — `friction_factor`
+
+The `friction_factor` function is the recommended entry point. It automatically selects the laminar formula for Re < 2040 and otherwise delegates to any of the 30+ turbulent correlations, defaulting to the highly accurate Clamond method.
+
+```python
+friction_factor(Re, eD=0.0, Method='Clamond', Darcy=True) -> float
+```
+
+### Parameters
+
+<ParamField path="Re" type="float" required>
+  Reynolds number (dimensionless). For Re &lt; 2040 the laminar solution `64/Re` is returned unconditionally, regardless of `Method`.
+</ParamField>
+
+<ParamField path="eD" type="float" default="0.0">
+  Relative roughness ε/D (dimensionless). The ratio of the absolute pipe wall roughness to the inner diameter. For smooth pipes use `0.0`.
+</ParamField>
+
+<ParamField path="Method" type="str" default="Clamond">
+  Name of the correlation to use. Call `friction_factor_methods(Re, eD)` to get the list of methods valid for a given operating point. The default `'Clamond'` is accurate to near machine precision for all turbulent conditions.
+</ParamField>
+
+<ParamField path="Darcy" type="bool" default="True">
+  When `True` (default) the Darcy-Weisbach (Moody) friction factor is returned. When `False` the Fanning friction factor is returned instead (one-quarter of the Darcy value).
+</ParamField>
+
+### Returns
+
+`fd` — `float` — Darcy friction factor (dimensionless) unless `Darcy=False`, in which case the Fanning friction factor is returned.
+
+### Code Example
+
+```python
+from fluids import friction_factor
+
+# Laminar flow — always returns 64/Re regardless of Method
+fd_lam = friction_factor(Re=1000, eD=0)
+print(f'Laminar: {fd_lam:.4f}')  # 0.0640
+
+# Turbulent, smooth pipe (eD=0)
+fd_turb = friction_factor(Re=1e5, eD=0)
+print(f'Turbulent smooth: {fd_turb:.5f}')
+
+# Turbulent, rough pipe (commercial steel, ~0.046 mm roughness, Di=0.05 m)
+fd_rough = friction_factor(Re=1e5, eD=1e-3)
+print(f'Turbulent rough: {fd_rough:.5f}')
+
+# Request the Fanning friction factor explicitly
+ff_fanning = friction_factor(Re=1e5, eD=1e-4, Darcy=False)
+print(f'Fanning factor: {ff_fanning:.6f}')
+
+# Choose a specific correlation
+fd_haaland = friction_factor(Re=1e5, eD=1e-4, Method='Haaland')
+print(f'Haaland: {fd_haaland:.5f}')
+```
+
+<Tip>
+  The `'Clamond'` default is the strongly recommended choice. It solves the Colebrook equation to near machine-precision accuracy (rtol ≈ 1×10⁻⁹) using an efficient iterative algorithm, is 4× faster than the analytical Lambert-W solution, and converges reliably for all physically meaningful Re and eD values.
+</Tip>
+
+---
+
+## Available Methods — `friction_factor_methods`
+
+`friction_factor_methods` returns a filtered list of correlation names that are valid at the specified operating point.
+
+```python
+friction_factor_methods(Re, eD=0.0, check_ranges=True) -> list[str]
+```
+
+<ParamField path="Re" type="float" required>
+  Reynolds number. If Re &lt; 2040 only `['laminar']` is returned.
+</ParamField>
+
+<ParamField path="eD" type="float" default="0.0">
+  Relative roughness. Correlations whose documented eD range excludes the given value are omitted when `check_ranges=True`.
+</ParamField>
+
+<ParamField path="check_ranges" type="bool" default="True">
+  When `True`, only methods whose published Re and eD validity ranges contain the given values are returned. When `False`, all 31 method names are returned.
+</ParamField>
+
+```python
+from fluids.friction import friction_factor_methods
+
+methods = friction_factor_methods(Re=1e5, eD=1e-4)
+print(len(methods), 'methods available')
+print(methods)
+```
+
+The full set of turbulent method names accepted by `friction_factor` is:
+
+<Accordion title="All 30 turbulent correlation names">
+
+| Method name | Year | Re range | eD range |
+|---|---|---|---|
+| `Clamond` | 2009 | 0 – ∞ | 0 – ∞ |
+| `Colebrook` | 1939 | 0 – ∞ | 0 – ∞ |
+| `Moody` | 1947 | 4 000 – 1×10⁸ | 0 – 0.01 |
+| `Alshul_1952` | 1952 | unrestricted | unrestricted |
+| `Wood_1966` | 1966 | 4 000 – 5×10⁷ | 1×10⁻⁵ – 0.04 |
+| `Churchill_1973` | 1973 | unrestricted | unrestricted |
+| `Eck_1973` | 1973 | unrestricted | unrestricted |
+| `Jain_1976` | 1976 | 5 000 – 1×10⁷ | 4×10⁻⁵ – 0.05 |
+| `Swamee_Jain_1976` | 1976 | 5 000 – 1×10⁸ | 1×10⁻⁶ – 0.05 |
+| `Churchill_1977` | 1977 | unrestricted | unrestricted |
+| `Chen_1979` | 1979 | 4 000 – 4×10⁸ | 1×10⁻⁷ – 0.05 |
+| `Round_1980` | 1980 | 4 000 – 4×10⁸ | 0 – 0.05 |
+| `Shacham_1980` | 1980 | 4 000 – 4×10⁸ | unrestricted |
+| `Barr_1981` | 1981 | unrestricted | unrestricted |
+| `Zigrang_Sylvester_1` | 1982 | 4 000 – 1×10⁸ | 4×10⁻⁵ – 0.05 |
+| `Zigrang_Sylvester_2` | 1982 | 4 000 – 1×10⁸ | 4×10⁻⁵ – 0.05 |
+| `Haaland` | 1983 | 4 000 – 1×10⁸ | 1×10⁻⁶ – 0.05 |
+| `Serghides_1` | 1984 | unrestricted | unrestricted |
+| `Serghides_2` | 1984 | unrestricted | unrestricted |
+| `Tsal_1989` | 1989 | 4 000 – 1×10⁸ | 0 – 0.05 |
+| `Manadilli_1997` | 1997 | 5 245 – 1×10⁸ | 0 – 0.05 |
+| `Romeo_2002` | 2002 | 3 000 – 1.5×10⁸ | 0 – 0.05 |
+| `Sonnad_Goudar_2006` | 2006 | 4 000 – 1×10⁸ | 1×10⁻⁶ – 0.05 |
+| `Rao_Kumar_2007` | 2007 | unrestricted | unrestricted |
+| `Buzzelli_2008` | 2008 | unrestricted | unrestricted |
+| `Avci_Karagoz_2009` | 2009 | unrestricted | unrestricted |
+| `Papaevangelo_2010` | 2010 | 10 000 – 1×10⁷ | 1×10⁻⁵ – 0.001 |
+| `Brkic_2011_1` | 2011 | unrestricted | unrestricted |
+| `Brkic_2011_2` | 2011 | unrestricted | unrestricted |
+| `Fang_2011` | 2011 | 3 000 – 1×10⁸ | 0 – 0.05 |
+
+</Accordion>
+
+### Fundamental correlations
+
+`friction_laminar` and `Blasius` require only Re; all turbulent correlations require both Re and eD.
+
+```python
+from fluids.friction import friction_laminar, Blasius
+
+print(friction_laminar(128))   # 0.5  (= 64/128)
+print(Blasius(10000))          # 0.03164  (valid 3 000 < Re < 200 000)
+```
+
+---
+
+## Notable Individual Correlations
+
+These four correlations are widely referenced and represent the accuracy spectrum from classic to modern.
+
+```python
+from fluids.friction import Colebrook, Clamond, Haaland, Churchill_1977
+
+Re, eD = 1e5, 1e-4
+
+print(f'Colebrook  : {Colebrook(Re, eD):.12f}')   # Implicit, exact analytical
+print(f'Clamond    : {Clamond(Re, eD):.12f}')      # Near machine-precision
+print(f'Haaland    : {Haaland(Re, eD):.12f}')      # Simple explicit approximation
+print(f'Churchill  : {Churchill_1977(Re, eD):.12f}')  # Covers all Re regimes
+```
+
+### Signatures
+
+| Function | Signature | Notes |
+|---|---|---|
+| `Colebrook` | `Colebrook(Re, eD, tol=None)` | Implicit equation, solved analytically via Lambert-W function. Pass `tol=0` for mpmath precision. |
+| `Clamond` | `Clamond(Re, eD, fast=False)` | Near-exact iterative solution; `fast=True` gives ~half the decimal precision at higher speed. |
+| `Haaland` | `Haaland(Re, eD)` | Single explicit equation; valid 4 000 ≤ Re ≤ 1×10⁸, 1×10⁻⁶ ≤ eD ≤ 0.05. |
+| `Churchill_1977` | `Churchill_1977(Re, eD)` | Covers laminar, transition, and turbulent regimes in one formula. |
+
+---
+
+## Helical Coil Friction Factors
+
+Flow in helical coils experiences higher friction than straight pipe because centrifugal forces drive secondary circulation. The `fluids.friction` module provides laminar and turbulent correlations for curved-pipe geometries, parameterised by the tube inner diameter `Di` and the coil centre-line diameter `Dc`.
+
+### Laminar coil correlations
+
+```python
+helical_laminar_fd_White(Re, Di, Dc) -> float
+helical_laminar_fd_Mori_Nakayama(Re, Di, Dc) -> float
+helical_laminar_fd_Schmidt(Re, Di, Dc) -> float
+```
+
+All three functions take the straight-pipe Reynolds number, the tube inner diameter in metres, and the coil diameter (centre-to-centre) in metres. They return the curved-pipe Darcy friction factor.
+
+```python
+from fluids.friction import (
+    helical_laminar_fd_White,
+    helical_laminar_fd_Mori_Nakayama,
+    helical_laminar_fd_Schmidt,
+)
+
+Re, Di, Dc = 250, 0.02, 0.10
+
+print(f'White          : {helical_laminar_fd_White(Re, Di, Dc):.6f}')
+print(f'Mori-Nakayama  : {helical_laminar_fd_Mori_Nakayama(Re, Di, Dc):.6f}')
+print(f'Schmidt        : {helical_laminar_fd_Schmidt(Re, Di, Dc):.6f}')
+```
+
+<Note>
+  The White correlation is valid for Dean numbers 11.6 &lt; De &lt; 2000. Below De = 11.6 it returns the straight-pipe value. The Mori-Nakayama correlation is valid for 100 &lt; De &lt; 2000.
+</Note>
+
+### Turbulent coil correlations
+
+Eight turbulent helical coil correlations are also available, all sharing the same `(Re, Di, Dc)` base signature:
+
+- `helical_turbulent_fd_Schmidt(Re, Di, Dc, roughness=0)`
+- `helical_turbulent_fd_Srinivasan(Re, Di, Dc)`
+- `helical_turbulent_fd_Mori_Nakayama(Re, Di, Dc)`
+- `helical_turbulent_fd_Prasad(Re, Di, Dc, roughness=0)`
+- `helical_turbulent_fd_Czop(Re, Di, Dc)`
+- `helical_turbulent_fd_Guo(Re, Di, Dc)`
+- `helical_turbulent_fd_Ju(Re, Di, Dc, roughness=0.0)`
+- `helical_turbulent_fd_Mandal_Nigam(Re, Di, Dc, roughness=0)`
+
+The high-level wrapper `friction_factor_curved(Re, Di, Dc, roughness=0.0, Method=None)` selects among these automatically, analogous to `friction_factor` for straight pipes.
+
+---
+
+## Crane Method — `ft_Crane`
+
+The Crane TP-410 handbook defines its own fully-turbulent friction factor for commercial pipe, used exclusively to calculate valve and fitting loss coefficients from Crane's K-factor tables. This is **not** a general pipe friction factor; it should only be used as input to Crane valve K-factor functions.
+
+```python
+ft_Crane(D) -> float
+```
+
+<ParamField path="D" type="float" required>
+  Pipe inner diameter in metres. The function internally uses the Farshad roughness for bare carbon steel scaled by diameter.
+</ParamField>
+
+```python
+from fluids.friction import ft_Crane
+
+# Fully-turbulent friction factor for a 4-inch (DN100) pipe
+Di = 0.1023  # metres — schedule 40, NPS 4
+fd_t = ft_Crane(Di)
+print(f'Crane ft for 4-inch pipe: {fd_t:.6f}')  # ≈ 0.01629
+
+# Smaller pipe has higher friction factor
+fd_t_small = ft_Crane(0.0266)
+print(f'Crane ft for 1-inch pipe: {fd_t_small:.6f}')  # ≈ 0.01895
+```
+
+<Warning>
+  Do not use `ft_Crane` to calculate pressure drop along straight pipe runs. It is calibrated for the Crane valve-fitting tables only and does not account for varying flow velocities or actual turbulent conditions in the pipe.
+</Warning>

@@ -1,0 +1,370 @@
+---
+title: "Packed Bed Pressure Drop — fluids.packed_bed"
+sidebarTitle: "Packed Bed"
+description: "Reference for packed bed and fixed bed pressure drop correlations in fluids.packed_bed — Ergun, Kozeny-Carman, Carman-Kozeny, and 10+ other methods for gas and liquid flow."
+---
+
+The `fluids.packed_bed` module provides over a dozen peer-reviewed correlations for computing pressure drop across beds of packed spheres, as well as three correlations for estimating bed voidage from particle and tube geometry. These correlations are essential for the design of fixed-bed reactors, adsorbers, dryers, and catalyst beds in chemical, nuclear, and environmental engineering. All correlations share the same parameter convention — particle diameter `dp`, bed voidage `voidage`, superficial velocity `vs`, fluid density `rho`, viscosity `mu`, and optional bed length `L` — making it straightforward to compare predictions across methods.
+
+## Primary Interface
+
+Use `dP_packed_bed` as the single entry point when you want automatic method selection. The function delegates to the best available correlation based on the inputs you supply.
+
+```python
+from fluids import dP_packed_bed
+
+# Basic call — Erdim, Akgiray & Demir is selected automatically
+dP = dP_packed_bed(dp=8e-4, voidage=0.4, vs=1e-3, rho=1e3, mu=1e-3)
+print(f"Pressure drop: {dP:.2f} Pa")   # 1438.28 Pa
+
+# With tube diameter — Harrison, Brunner & Hecker wall correction applied
+dP_wall = dP_packed_bed(dp=8e-4, voidage=0.4, vs=1e-3, rho=1e3, mu=1e-3, Dt=0.01)
+print(f"With wall correction: {dP_wall:.2f} Pa")   # 1255.16 Pa
+
+# Explicit method selection
+dP_ergun = dP_packed_bed(dp=8e-4, voidage=0.4, vs=1e-3, rho=1e3, mu=1e-3, Method="Ergun")
+```
+
+<ParamField path="dp" type="float" required>
+  Particle diameter of spheres [m].
+</ParamField>
+
+<ParamField path="voidage" type="float" required>
+  Void fraction of bed packing, dimensionless. Typical range 0.36–0.44 for random packing.
+</ParamField>
+
+<ParamField path="vs" type="float" required>
+  Superficial velocity of the fluid — volumetric flow rate divided by cross-sectional area [m/s].
+</ParamField>
+
+<ParamField path="rho" type="float" required>
+  Density of the fluid [kg/m³].
+</ParamField>
+
+<ParamField path="mu" type="float" required>
+  Dynamic viscosity of the fluid [Pa·s].
+</ParamField>
+
+<ParamField path="L" type="float" default="1.0">
+  Length along which fluid flows through the packed bed [m].
+</ParamField>
+
+<ParamField path="Dt" type="float">
+  Diameter of the containing tube [m]. When provided, wall-correction correlations are preferred.
+</ParamField>
+
+<ParamField path="sphericity" type="float">
+  Sphericity of particles (ratio of sphere surface area to actual particle surface area) [-]. When provided, `dp` is scaled by this factor before the selected correlation is evaluated.
+</ParamField>
+
+<ParamField path="Method" type="str">
+  Name of the correlation to use. Call `dP_packed_bed_methods(...)` to see which names are valid for your inputs.
+</ParamField>
+
+**Returns** `dP` — pressure drop across the bed [Pa].
+
+---
+
+### Discovering Available Methods
+
+```python
+from fluids import dP_packed_bed_methods
+
+# Without tube diameter
+methods = dP_packed_bed_methods(dp=8e-4, voidage=0.4, vs=1e-3, rho=1e3, mu=1e-3)
+print(methods[0])   # 'Erdim, Akgiray & Demir'
+
+# With tube diameter — wall-correction methods appear first
+methods_wall = dP_packed_bed_methods(dp=8e-4, voidage=0.4, vs=1e-3, rho=1e3, mu=1e-3, Dt=1e-2)
+print(methods_wall[0])   # 'Harrison, Brunner & Hecker'
+```
+
+```python
+def dP_packed_bed_methods(
+    dp: float,
+    voidage: float,
+    vs: float,
+    rho: float,
+    mu: float,
+    L: float = 1.0,
+    Dt: float | None = None,
+    check_ranges: bool = False,
+) -> list[str]: ...
+```
+
+---
+
+## Ergun Equation
+
+The Ergun equation is the most widely used correlation for packed bed pressure drop. It separates viscous (Darcy) losses from inertial losses and is valid approximately in the range 1 < Re < 2300.
+
+```python
+def Ergun(
+    dp: float,
+    voidage: float,
+    vs: float,
+    rho: float,
+    mu: float,
+    L: float = 1.0,
+) -> float: ...
+```
+
+```python
+from fluids.packed_bed import Ergun
+
+dP = Ergun(dp=8e-4, voidage=0.4, vs=1e-3, rho=1e3, mu=1e-3)
+print(f"{dP:.4f} Pa")   # 1338.8672 Pa
+```
+
+<Tip>
+  The Ergun equation tends to over-predict pressure drop at high Reynolds numbers (Re > 700). For those conditions, prefer `Erdim_Akgiray_Demir` or `Harrison_Brunner_Hecker`.
+</Tip>
+
+---
+
+## All Available Correlations
+
+Every individual correlation shares the same function signature: `(dp, voidage, vs, rho, mu, L=1.0)`. Three correlations also accept an optional `Dt` (tube diameter) argument for wall-effect corrections.
+
+<Accordion title="Erdim, Akgiray & Demir (recommended default)">
+
+The preferred default when no tube diameter is provided. Ranked most accurate in a comprehensive 2015 review of packed-bed correlations.
+
+```python
+def Erdim_Akgiray_Demir(
+    dp: float,
+    voidage: float,
+    vs: float,
+    rho: float,
+    mu: float,
+    L: float = 1.0,
+) -> float: ...
+```
+
+```python
+from fluids.packed_bed import Erdim_Akgiray_Demir
+
+dP = Erdim_Akgiray_Demir(dp=8e-4, voidage=0.4, vs=1e-3, rho=1e3, mu=1e-3)
+```
+
+</Accordion>
+
+<Accordion title="Harrison, Brunner & Hecker (recommended with tube diameter)">
+
+Fourth most accurate overall; includes an explicit wall-correction factor. Preferred when `Dt` is available. Valid in the range 0.72 < Re < 7700, 8.3 < D_t/d_p < 50, and 0.33 < ε < 0.88.
+
+```python
+def Harrison_Brunner_Hecker(
+    dp: float,
+    voidage: float,
+    vs: float,
+    rho: float,
+    mu: float,
+    L: float = 1,
+    Dt: float | None = None,
+) -> float: ...
+```
+
+```python
+from fluids.packed_bed import Harrison_Brunner_Hecker
+
+dP = Harrison_Brunner_Hecker(dp=8e-4, voidage=0.4, vs=1e-3, rho=1e3, mu=1e-3, Dt=1e-2)
+print(f"{dP:.4f} Pa")   # 1255.1626 Pa
+```
+
+</Accordion>
+
+<Accordion title="Montillet, Akkari & Comiti (wall correction, wide Re range)">
+
+Uses a column-diameter correction and is accurate over 10 < Re_p < 2500. A coefficient `a` switches between 0.061 (ε < 0.4) and 0.050 (ε ≥ 0.4).
+
+```python
+def Montillet_Akkari_Comiti(
+    dp: float,
+    voidage: float,
+    vs: float,
+    rho: float,
+    mu: float,
+    L: float = 1,
+    Dt: float | None = None,
+) -> float: ...
+```
+
+</Accordion>
+
+<Accordion title="Guo, Sun, Zhang, Ding & Liu (narrow tube, ring packing)">
+
+Specifically designed for tubes with 2–3 particle diameters, where ring packing structures form. In this regime, predictions from other correlations can be up to twice as high.
+
+```python
+def Guo_Sun(
+    dp: float,
+    voidage: float,
+    vs: float,
+    rho: float,
+    mu: float,
+    Dt: float | None = None,
+    L: float = 1.0,
+) -> float: ...
+```
+
+</Accordion>
+
+<Accordion title="Carman (5th most accurate, Re 300–60000)">
+
+```python
+def Carman(
+    dp: float,
+    voidage: float,
+    vs: float,
+    rho: float,
+    mu: float,
+    L: float = 1.0,
+) -> float: ...
+```
+
+Valid for 300 < Re_Erg < 60,000.
+
+</Accordion>
+
+<Accordion title="Remaining correlations">
+
+All share the same `(dp, voidage, vs, rho, mu, L=1.0)` signature:
+
+| Function | Notes |
+|---|---|
+| `Kuo_Nydegger` | 38th most accurate in review |
+| `Jones_Krier` | 10th most accurate; 733 < Re < 126,670 |
+| `Tallmadge` | Valid 0.1 < Re < 100,000 |
+| `Hicks` | 23rd most accurate |
+| `Brauer` | Wide Re range |
+| `KTA` | Nuclear industry standard |
+| `Fahien_Schriver` | Good intermediate Re |
+| `Idelchik` | Based on hydraulic resistance handbooks |
+
+</Accordion>
+
+---
+
+## Voidage Correlations
+
+When you do not have a direct measurement of bed voidage, these correlations estimate it from particle and tube dimensions.
+
+<Accordion title="voidage_Benyahia_Oneil — arbitrary particle shape">
+
+```python
+def voidage_Benyahia_Oneil(
+    Dpe: float,
+    Dt: float,
+    sphericity: float,
+) -> float: ...
+```
+
+Average error 5.2%. Valid for 1.5 < D_t/d_pe < 50 and 0.42 < sphericity < 1.
+
+```python
+from fluids.packed_bed import voidage_Benyahia_Oneil
+
+eps = voidage_Benyahia_Oneil(Dpe=1e-3, Dt=1e-2, sphericity=0.8)
+print(f"Voidage: {eps:.4f}")   # 0.4140
+```
+
+</Accordion>
+
+<Accordion title="voidage_Benyahia_Oneil_spherical — spheres only">
+
+```python
+def voidage_Benyahia_Oneil_spherical(
+    Dp: float,
+    Dt: float,
+) -> float: ...
+```
+
+Average error 1.5%. Valid for 1.5 < D_t/D_p < 50.
+
+```python
+from fluids.packed_bed import voidage_Benyahia_Oneil_spherical
+
+eps = voidage_Benyahia_Oneil_spherical(Dp=0.001, Dt=0.05)
+print(f"Voidage: {eps:.4f}")   # 0.3907
+```
+
+</Accordion>
+
+<Accordion title="voidage_Benyahia_Oneil_cylindrical — cylindrical particles">
+
+```python
+def voidage_Benyahia_Oneil_cylindrical(
+    Dpe: float,
+    Dt: float,
+    sphericity: float,
+) -> float: ...
+```
+
+Average error 1.6%. Valid for 1.7 < D_t/d_pe < 26.3.
+
+</Accordion>
+
+---
+
+## Worked Example: Catalyst Bed Pressure Drop
+
+This example computes the pressure drop across a 3 m catalyst bed and compares three correlations side-by-side.
+
+```python
+from fluids import dP_packed_bed, dP_packed_bed_methods
+from fluids.packed_bed import (
+    Ergun,
+    Erdim_Akgiray_Demir,
+    Harrison_Brunner_Hecker,
+    voidage_Benyahia_Oneil_spherical,
+)
+
+# --- Process conditions ---
+dp      = 3e-3    # 3 mm catalyst spheres
+Dt      = 0.05    # 50 mm tube diameter
+L       = 3.0     # 3 m bed height
+vs      = 0.02    # 20 mm/s superficial velocity
+rho     = 1.2     # Air density at ~1 bar, 20°C [kg/m³]
+mu      = 1.8e-5  # Air viscosity [Pa·s]
+
+# Estimate voidage from geometry
+voidage = voidage_Benyahia_Oneil_spherical(Dp=dp, Dt=Dt)
+print(f"Estimated voidage: {voidage:.3f}")
+
+# Compare correlations
+dP_auto   = dP_packed_bed(dp=dp, voidage=voidage, vs=vs, rho=rho, mu=mu, L=L, Dt=Dt)
+dP_ergun  = Ergun(dp=dp, voidage=voidage, vs=vs, rho=rho, mu=mu, L=L)
+dP_best   = Harrison_Brunner_Hecker(dp=dp, voidage=voidage, vs=vs, rho=rho, mu=mu, L=L, Dt=Dt)
+
+print(f"Auto selection:              {dP_auto:.2f} Pa")
+print(f"Ergun:                       {dP_ergun:.2f} Pa")
+print(f"Harrison, Brunner & Hecker:  {dP_best:.2f} Pa")
+
+# All available methods
+methods = dP_packed_bed_methods(dp=dp, voidage=voidage, vs=vs, rho=rho, mu=mu, L=L, Dt=Dt)
+print("Available methods:", methods)
+```
+
+<Tip>
+  Random packing of spheres typically yields a voidage of 0.36–0.44, with values closer to 0.36 for close-packed arrangements and up to 0.44 for loosely poured beds. Wall effects increase the local voidage near the tube wall, which is why `Harrison_Brunner_Hecker` and `Montillet_Akkari_Comiti` include a `Dt` parameter for wall-correction.
+</Tip>
+
+---
+
+## Method Selection Guide
+
+<CardGroup cols={2}>
+  <Card title="No tube diameter known" icon="circle-question">
+    Use **`Erdim_Akgiray_Demir`** (the default). It is the most accurate correlation across a wide Reynolds number range in the 2015 review by Erdim et al.
+  </Card>
+  <Card title="Tube diameter available" icon="ruler">
+    Use **`Harrison_Brunner_Hecker`** for standard packed beds, or **`Montillet_Akkari_Comiti`** when 10 < Re_p < 2500.
+  </Card>
+  <Card title="Very narrow tubes (D_t/d_p ≈ 2–3)" icon="compress">
+    Use **`Guo_Sun`**. Ring packing structures form at these ratios, and other correlations over-predict pressure drop by up to 2×.
+  </Card>
+  <Card title="Legacy or textbook comparison" icon="book">
+    Use **`Ergun`** for quick estimates or comparisons against published textbook results. Remember it over-predicts at Re > 700.
+  </Card>
+</CardGroup>

@@ -1,0 +1,352 @@
+---
+title: "Control Valve Sizing per ISA/IEC Standards — fluids.control_valve"
+sidebarTitle: "Control Valve"
+description: "Reference for ISA/IEC control valve sizing in fluids.control_valve — liquid and gas Cv calculations, cavitation index, choking detection, and valve noise prediction."
+---
+
+The `fluids.control_valve` module implements the IEC 60534 / ISA-75.01.01 standard methodology for sizing control valves in both liquid and gas service. The central output is the valve flow coefficient Kv (metric) or Cv (US customary), which describes the valve's capacity. The module covers turbulent and laminar flow regimes, choked flow detection, piping geometry corrections, cavitation index calculation, and acoustic noise estimation per IEC 60534-8-3 and IEC 60534-8-4.
+
+## Liquid Valve Sizing
+
+### `size_control_valve_l`
+
+```python
+size_control_valve_l(
+    rho: float, Psat: float, Pc: float, mu: float,
+    P1: float, P2: float, Q: float,
+    D1: float | None = None, D2: float | None = None, d: float | None = None,
+    FL: float = 0.9, Fd: float = 1,
+    allow_choked: bool = True, allow_laminar: bool = True,
+    full_output: bool = False
+) -> float
+```
+
+Calculates the required Kv (m³/hr at 1 bar drop) for a liquid control valve per IEC 60534-2-1. Handles turbulent flow, choked flow, laminar flow, and piping geometry corrections iteratively.
+
+<ParamField path="rho" type="float" required>
+  Liquid density at inlet [kg/m³].
+</ParamField>
+<ParamField path="Psat" type="float" required>
+  Saturation pressure of the liquid at inlet temperature [Pa].
+</ParamField>
+<ParamField path="Pc" type="float" required>
+  Critical pressure of the liquid [Pa].
+</ParamField>
+<ParamField path="mu" type="float" required>
+  Dynamic viscosity [Pa·s].
+</ParamField>
+<ParamField path="P1" type="float" required>
+  Inlet pressure [Pa].
+</ParamField>
+<ParamField path="P2" type="float" required>
+  Outlet pressure [Pa].
+</ParamField>
+<ParamField path="Q" type="float" required>
+  Volumetric flow rate [m³/s].
+</ParamField>
+<ParamField path="D1" type="float">
+  Pipe diameter upstream of valve [m]. If any of D1, D2, d are provided, all three must be provided.
+</ParamField>
+<ParamField path="D2" type="float">
+  Pipe diameter downstream of valve [m].
+</ParamField>
+<ParamField path="d" type="float">
+  Valve body diameter [m].
+</ParamField>
+<ParamField path="FL" type="float">
+  Liquid pressure recovery factor (0.5–0.9 typical). Default `0.9` — **do not use default in real design**.
+</ParamField>
+<ParamField path="Fd" type="float">
+  Valve style modifier (0.1–1). Default `1` — **do not use default in real design**.
+</ParamField>
+<ParamField path="full_output" type="bool">
+  If `True`, returns a dict with `Kv`, `Rev`, `choked`, `FL`, `FLP`, `FR`, `FP`, and `laminar`. Default `False`.
+</ParamField>
+
+**Returns** `Kv` — metric flow coefficient [m³/hr]. If `full_output=True`, returns a dict of intermediate values.
+
+```python
+from fluids import size_control_valve_l
+
+# IEC 60534 Example 1: globe valve, parabolic plug
+Kv = size_control_valve_l(
+    rho=965.4,       # kg/m³, hot water
+    Psat=70.1e3,     # Pa
+    Pc=22120e3,      # Pa, water critical pressure
+    mu=3.1472e-4,    # Pa·s
+    P1=680e3,        # Pa, inlet
+    P2=220e3,        # Pa, outlet
+    Q=0.1,           # m³/s
+    D1=0.15, D2=0.15, d=0.15,  # m, pipe and valve diameters
+    FL=0.9, Fd=0.46
+)
+print(f'Required Kv: {Kv:.1f} m³/hr')
+# Required Kv: 165.0 m³/hr
+```
+
+<Note>
+The function returns Kv, not Cv. To convert: Cv = Kv × 1.1561. Use `fluids.fittings.Kv_to_Cv` for this conversion.
+</Note>
+
+## Gas Valve Sizing
+
+### `size_control_valve_g`
+
+```python
+size_control_valve_g(
+    T: float, MW: float, mu: float, gamma: float, Z: float,
+    P1: float, P2: float, Q: float,
+    D1: float | None = None, D2: float | None = None, d: float | None = None,
+    FL: float = 0.9, Fd: float = 1, xT: float = 0.7,
+    allow_choked: bool = True, allow_laminar: bool = True,
+    full_output: bool = False
+) -> float
+```
+
+Calculates the required Kv for a gas or vapor control valve per IEC 60534-2-1. Gas flow conditions are at the valve inlet (standard volumetric flow rate at 0°C and 101.325 kPa).
+
+<ParamField path="T" type="float" required>
+  Inlet gas temperature [K].
+</ParamField>
+<ParamField path="MW" type="float" required>
+  Molecular weight of the gas [g/mol].
+</ParamField>
+<ParamField path="mu" type="float" required>
+  Dynamic viscosity at inlet conditions [Pa·s].
+</ParamField>
+<ParamField path="gamma" type="float" required>
+  Isentropic heat capacity ratio Cp/Cv [-].
+</ParamField>
+<ParamField path="Z" type="float" required>
+  Compressibility factor at inlet conditions [-].
+</ParamField>
+<ParamField path="P1" type="float" required>
+  Inlet pressure [Pa].
+</ParamField>
+<ParamField path="P2" type="float" required>
+  Outlet pressure [Pa].
+</ParamField>
+<ParamField path="Q" type="float" required>
+  Volumetric flow rate at standard conditions (0°C, 1 atm) [m³/s].
+</ParamField>
+<ParamField path="xT" type="float">
+  Pressure differential ratio factor at choked flow (typically 0.6–0.8). Default `0.7`.
+</ParamField>
+
+**Returns** `Kv` — metric flow coefficient [m³/hr].
+
+```python
+from fluids import size_control_valve_g
+
+# Air service: 300 K, 600 kPa inlet, 200 kPa outlet
+Kv = size_control_valve_g(
+    T=300,        # K
+    MW=28.97,     # g/mol, air
+    mu=1.8e-5,    # Pa·s
+    gamma=1.4,    # air heat capacity ratio
+    Z=1.0,        # ideal gas
+    P1=600e3,     # Pa
+    P2=200e3,     # Pa
+    Q=0.1,        # m³/s at standard conditions
+)
+print(f'Required Kv: {Kv:.2f} m³/hr')
+```
+
+<Warning>
+The defaults for `FL`, `Fd`, and `xT` are approximations only. Always use the valve manufacturer's published values for these coefficients in actual engineering calculations.
+</Warning>
+
+## Cavitation and Choking
+
+Control valves in liquid service can experience cavitation when the local static pressure drops below the liquid's vapor pressure. Choked flow is the condition where further reducing downstream pressure produces no additional flow increase.
+
+### `cavitation_index`
+
+```python
+cavitation_index(P1: float, P2: float, Psat: float) -> float
+```
+
+Calculates the cavitation index σ. Higher values indicate safer operation.
+
+$$\sigma = \frac{P_1 - P_{sat}}{P_1 - P_2}$$
+
+### `FF_critical_pressure_ratio_l`
+
+```python
+FF_critical_pressure_ratio_l(Psat: float, Pc: float) -> float
+```
+
+Calculates the liquid critical pressure ratio factor FF used in IEC 60534 choked flow calculations.
+
+$$F_F = 0.96 - 0.28\sqrt{\frac{P_{sat}}{P_c}}$$
+
+### `control_valve_choke_P_l`
+
+```python
+control_valve_choke_P_l(Psat: float, Pc: float, FL: float, P1: float | None = None, P2: float | None = None) -> float
+```
+
+Returns the upstream or downstream pressure at which choked flow occurs. Exactly one of `P1` or `P2` must be specified; the other is solved analytically.
+
+### `control_valve_choke_P_g`
+
+```python
+control_valve_choke_P_g(xT: float, gamma: float, P1: float | None = None, P2: float | None = None) -> float
+```
+
+Returns the choked outlet pressure for gas flow given the inlet pressure, or vice versa.
+
+### `is_choked_turbulent_l`
+
+```python
+is_choked_turbulent_l(dP: float, P1: float, Psat: float, FF: float, FL: float | None = None, FLP: float | None = None, FP: float | None = None) -> bool
+```
+
+Returns `True` if the turbulent liquid flow through the valve is choked.
+
+### `is_choked_turbulent_g`
+
+```python
+is_choked_turbulent_g(x: float, Fgamma: float, xT: float | None = None, xTP: float | None = None) -> bool
+```
+
+Returns `True` if the turbulent gas flow through the valve is choked. Either `xT` (no attached fittings) or `xTP` (with fittings) must be supplied.
+
+```python
+from fluids.control_valve import (
+    cavitation_index, FF_critical_pressure_ratio_l,
+    is_choked_turbulent_l
+)
+
+P1, P2, Psat = 1e6, 8e5, 2e5
+sigma = cavitation_index(P1, P2, Psat)
+print(f'Cavitation index: {sigma:.2f}')
+# Cavitation index: 4.00  (high value → safe)
+
+FF = FF_critical_pressure_ratio_l(Psat=70.1e3, Pc=22120e3)
+dP = P1 - P2
+choked = is_choked_turbulent_l(dP=dP/1000, P1=P1/1000, Psat=Psat/1000, FF=FF, FL=0.9)
+print(f'Choked: {choked}')
+```
+
+## Flow Coefficient Conversions
+
+The module uses the metric Kv coefficient internally but provides conversion utilities through the `fluids.fittings` module.
+
+### `convert_flow_coefficient`
+
+```python
+convert_flow_coefficient(flow_coefficient: float, old_scale: str, new_scale: str) -> float
+```
+
+Converts between flow coefficient scales. Supported scales include `'Kv'`, `'Cv'`, `'Av'`, `'Qn'`, and `'Yd'`.
+
+```python
+from fluids.control_valve import convert_flow_coefficient
+
+# Convert Kv to Cv
+Kv = 165.0
+Cv = convert_flow_coefficient(Kv, 'Kv', 'Cv')
+print(f'Kv={Kv:.1f} → Cv={Cv:.1f}')
+# Kv=165.0 → Cv=190.8
+```
+
+## Valve Noise
+
+### `control_valve_noise_l_2015`
+
+Calculates A-weighted sound pressure level at 1 m pipe distance for liquid service per IEC 60534-8-4 (2015). Returns noise in decibels.
+
+```python
+control_valve_noise_l_2015(m, P1, P2, Psat, rho, c, Kv, d, Di, FL, Fd, Fp, rho_pipe, c_pipe, t_pipe, ...)
+```
+
+### `control_valve_noise_g_2011`
+
+Calculates A-weighted sound pressure level for gas/vapor service per IEC 60534-8-3 (2011). Returns noise in decibels.
+
+```python
+control_valve_noise_g_2011(m, P1, P2, T1, rho, gamma, MW, Kv, d, Di, ...)
+```
+
+<Info>
+Valve noise calculations require numerous geometry and material inputs. Consult IEC 60534-8-3 (gas) or IEC 60534-8-4 (liquid) for full parameter descriptions.
+</Info>
+
+## Reynolds Number and Correction Factors
+
+These intermediary functions are called internally by `size_control_valve_l` and `size_control_valve_g` but may also be used independently.
+
+### `Reynolds_valve`
+
+```python
+Reynolds_valve(nu: float, Q: float, D1: float, FL: float, Fd: float, C: float) -> float
+```
+
+Calculates the valve Reynolds number per IEC 60534 for use in laminar flow correction.
+
+<ParamField path="nu" type="float" required>
+  Kinematic viscosity [m²/s].
+</ParamField>
+<ParamField path="Q" type="float" required>
+  Volumetric flow rate [m³/hr] (note: internal units differ from sizing functions).
+</ParamField>
+<ParamField path="D1" type="float" required>
+  Upstream pipe diameter [mm].
+</ParamField>
+<ParamField path="FL" type="float" required>
+  Liquid pressure recovery factor [-].
+</ParamField>
+<ParamField path="Fd" type="float" required>
+  Valve style modifier [-].
+</ParamField>
+<ParamField path="C" type="float" required>
+  Kv flow coefficient [m³/hr].
+</ParamField>
+
+**Returns** `Rev` — dimensionless valve Reynolds number.
+
+### `Reynolds_factor`
+
+```python
+Reynolds_factor(FL: float, C: float, d: float, Rev: float, full_trim: bool = True) -> float
+```
+
+Calculates the Reynolds number correction factor FR for laminar or transitional flow. FR < 1 reduces the effective Kv for viscous fluids. Uses separate formulas for full-trim and reduced-trim valves.
+
+### `loss_coefficient_piping`
+
+```python
+loss_coefficient_piping(d: float, D1: float | None = None, D2: float | None = None) -> float
+```
+
+Calculates the sum of inlet and outlet piping loss coefficients (Σξ) for reducers and expanders around a control valve. Used in FP and FLP calculations when the pipe diameter differs from the valve body diameter.
+
+## Valve Characteristic Curves
+
+These functions model the inherent flow characteristic of a valve — the relationship between stem position and Kv/Cv at constant pressure drop.
+
+<CardGroup cols={3}>
+  <Card title="Cv_char_linear">
+    Linear trim: Kv increases linearly with stem position from 0 to 1.
+  </Card>
+  <Card title="Cv_char_quick_opening">
+    Quick-opening trim: high Kv at low stem position, saturating at full open.
+  </Card>
+  <Card title="Cv_char_equal_percentage">
+    Equal-percentage trim: each unit of stem travel produces the same percentage change in Kv.
+  </Card>
+</CardGroup>
+
+```python
+from fluids.control_valve import (
+    Cv_char_linear, Cv_char_quick_opening, Cv_char_equal_percentage
+)
+
+positions = [0.25, 0.5, 0.75, 1.0]
+for pos in positions:
+    lin = Cv_char_linear(pos)
+    qo  = Cv_char_quick_opening(pos)
+    ep  = Cv_char_equal_percentage(pos)
+    print(f'x={pos:.2f}  linear={lin:.3f}  quick={qo:.3f}  equal%={ep:.3f}')
+```

@@ -1,0 +1,534 @@
+---
+title: "Tank and Vessel Geometry — fluids.geometry"
+sidebarTitle: "Geometry"
+description: "Reference for vessel volume and surface area calculations in fluids.geometry — horizontal and vertical tanks with conical, ellipsoidal, spherical, guppy, and torispherical heads."
+---
+
+The `fluids.geometry` module provides exact analytical formulas for the volume and surface area of pressure vessels, storage tanks, and process vessels in all orientations. Engineers use these functions for two key tasks: **pressure vessel sizing** (computing the total capacity of a vessel from its geometric dimensions) and **inventory calculations** (computing how much fluid is present at a given fill level). The module supports all common head types — flat, conical, ellipsoidal, spherical, guppy, and torispherical — and provides both total-vessel functions and partial-fill functions that return volume as a function of liquid level height.
+
+---
+
+## Total Tank Volume
+
+### `V_tank`
+
+Calculates the total volume of a horizontal or vertical cylindrical tank with optional head types on both ends. Returns a 4-tuple of `(V_total, V_sideA, V_sideB, V_lateral)`.
+
+```python
+def V_tank(
+    D: float,
+    L: float,
+    horizontal: bool = True,
+    sideA: str | None = None,
+    sideB: str | None = None,
+    sideA_a: float = 0.0,
+    sideB_a: float = 0.0,
+    sideA_f: float | None = None,
+    sideA_k: float | None = None,
+    sideB_f: float | None = None,
+    sideB_k: float | None = None,
+) -> tuple[float, float, float, float]: ...
+```
+
+<ParamField path="D" type="float" required>
+  Diameter of the cylindrical shell [m].
+</ParamField>
+
+<ParamField path="L" type="float" required>
+  Length of the cylindrical shell (not including heads) [m].
+</ParamField>
+
+<ParamField path="horizontal" type="bool" default="True">
+  `True` for a horizontal vessel; `False` for a vertical vessel.
+</ParamField>
+
+<ParamField path="sideA" type="str">
+  Head type for the left end (horizontal) or bottom (vertical). One of `'conical'`, `'ellipsoidal'`, `'torispherical'`, `'spherical'`, `'guppy'`, or `None` (flat).
+</ParamField>
+
+<ParamField path="sideB" type="str">
+  Head type for the right end (horizontal) or top (vertical). Same options as `sideA`.
+</ParamField>
+
+<ParamField path="sideA_a" type="float" default="0.0">
+  Depth that head A extends beyond the cylindrical section [m].
+</ParamField>
+
+<ParamField path="sideB_a" type="float" default="0.0">
+  Depth that head B extends beyond the cylindrical section [m].
+</ParamField>
+
+<ParamField path="sideA_f" type="float">
+  Dimensionless dish-radius parameter for side A torispherical head (fD = dish radius). Required when `sideA='torispherical'`.
+</ParamField>
+
+<ParamField path="sideA_k" type="float">
+  Dimensionless knuckle-radius parameter for side A torispherical head (kD = knuckle radius). Required when `sideA='torispherical'`.
+</ParamField>
+
+**Returns** `(V, sideA_V, sideB_V, lateral_V)` — total volume and breakdown by section [m³].
+
+<Tabs>
+  <Tab title="Horizontal vessel">
+    ```python
+    from fluids.geometry import V_tank
+
+    # Horizontal vessel: 2 m diameter, 5 m shell, 2:1 ellipsoidal heads
+    # (sideA_a = D/4 = 0.5 m for a 2:1 head on a 2 m vessel)
+    V, V_sideA, V_sideB, V_lateral = V_tank(
+        D=2.0, L=5.0, horizontal=True,
+        sideA='ellipsoidal', sideB='ellipsoidal',
+        sideA_a=0.5, sideB_a=0.5
+    )
+    print(f"Total volume:     {V:.3f} m³")
+    print(f"Each head:        {V_sideA:.3f} m³")
+    print(f"Cylindrical body: {V_lateral:.3f} m³")
+    ```
+  </Tab>
+  <Tab title="Vertical vessel">
+    ```python
+    from fluids.geometry import V_tank
+
+    # Vertical vessel: 1.5 m diameter, 5 m shell, conical heads
+    V, V_bottom, V_top, V_cylinder = V_tank(
+        D=1.5, L=5.0, horizontal=False,
+        sideA='conical', sideB='conical',
+        sideA_a=2.0, sideB_a=1.0
+    )
+    print(f"Total volume: {V:.4f} m³")   # 10.6029 m³
+    print(f"Bottom head:  {V_bottom:.4f} m³")
+    print(f"Top head:     {V_top:.4f} m³")
+    ```
+  </Tab>
+  <Tab title="Torispherical heads">
+    ```python
+    from fluids.geometry import V_tank
+
+    # ASME standard torispherical heads: f=1.0, k=0.06
+    V, *_ = V_tank(
+        D=2.0, L=4.0, horizontal=False,
+        sideA='torispherical', sideB='torispherical',
+        sideA_f=1.0, sideA_k=0.06,
+        sideB_f=1.0, sideB_k=0.06
+    )
+    print(f"Total volume: {V:.3f} m³")
+    ```
+  </Tab>
+</Tabs>
+
+---
+
+## Total Tank Surface Area
+
+### `SA_tank`
+
+Calculates the total external surface area of a cylindrical tank with optional heads. Returns a 4-tuple of `(SA_total, SA_sideA, SA_sideB, SA_lateral)`. The head types and parameters follow the same conventions as `V_tank`.
+
+```python
+def SA_tank(
+    D: float,
+    L: float,
+    sideA: str | None = None,
+    sideB: str | None = None,
+    sideA_a: float = 0,
+    sideB_a: float = 0,
+    sideA_f: float | None = None,
+    sideA_k: float | None = None,
+    sideB_f: float | None = None,
+    sideB_k: float | None = None,
+) -> tuple[float, float, float, float]: ...
+```
+
+**Returns** `(SA, SA_sideA, SA_sideB, SA_lateral)` — total surface area and breakdown [m²].
+
+```python
+from fluids.geometry import SA_tank
+
+# 2 m diameter, 2 m cylinder — bare cylinder
+SA, *_ = SA_tank(D=2, L=2)
+print(f"Bare cylinder: {SA:.4f} m²")   # 18.8496 m²
+
+# With ellipsoidal heads
+SA_ell, SA_A, SA_B, SA_lat = SA_tank(
+    D=2.0, L=5.0,
+    sideA='ellipsoidal', sideB='ellipsoidal',
+    sideA_a=0.5, sideB_a=0.5
+)
+print(f"With ellipsoidal heads: {SA_ell:.3f} m²")
+print(f"Each head: {SA_A:.3f} m²")
+print(f"Lateral:   {SA_lat:.3f} m²")
+```
+
+---
+
+## Partial Fill Volume — Horizontal Tanks
+
+For horizontal tanks, the fill level `h` is the height of the liquid surface above the lowest point of the tank, measured from `h=0` (empty) to `h=D` (full). All functions return total fluid volume including the contribution from the specified head.
+
+### Horizontal Conical Head
+
+```python
+def V_horiz_conical(
+    D: float,
+    L: float,
+    a: float,
+    h: float,
+    headonly: bool = False,
+) -> float: ...
+```
+
+<ParamField path="D" type="float" required>Cylinder diameter [m].</ParamField>
+<ParamField path="L" type="float" required>Cylinder length [m].</ParamField>
+<ParamField path="a" type="float" required>Depth the conical head extends [m].</ParamField>
+<ParamField path="h" type="float" required>Fill height above the bottom of the tank [m]. Range: 0 ≤ h ≤ D.</ParamField>
+<ParamField path="headonly" type="bool" default="False">If `True`, return only the head volume (not the cylindrical section).</ParamField>
+
+### Horizontal Ellipsoidal Head
+
+```python
+def V_horiz_ellipsoidal(
+    D: float,
+    L: float,
+    a: float,
+    h: float,
+    headonly: bool = False,
+) -> float: ...
+```
+
+```python
+from fluids.geometry import V_horiz_ellipsoidal
+
+# 2 m diameter, 5 m cylinder, 0.5 m ellipsoidal head, fill to 75 cm
+V = V_horiz_ellipsoidal(D=2.0, L=5.0, a=0.5, h=0.75)
+print(f"Partial fill volume: {V:.3f} m³")
+```
+
+### Horizontal Guppy Head
+
+A guppy head is an asymmetric cone-like head used on some industrial tanks, with a flat top edge and a conical bottom.
+
+```python
+def V_horiz_guppy(
+    D: float,
+    L: float,
+    a: float,
+    h: float,
+    headonly: bool = False,
+) -> float: ...
+```
+
+### Horizontal Spherical Head
+
+```python
+def V_horiz_spherical(
+    D: float,
+    L: float,
+    a: float,
+    h: float,
+    headonly: bool = False,
+) -> float: ...
+```
+
+### Horizontal Torispherical Head
+
+Requires `f` (dimensionless dish-radius) and `k` (dimensionless knuckle-radius) instead of a single depth parameter.
+
+```python
+def V_horiz_torispherical(
+    D: float,
+    L: float,
+    f: float,
+    k: float,
+    h: float,
+    headonly: bool = False,
+) -> float: ...
+```
+
+<ParamField path="f" type="float" required>Dimensionless dish-radius (fD = dish radius) [-]. Typical ASME value: 1.0.</ParamField>
+<ParamField path="k" type="float" required>Dimensionless knuckle-radius (kD = knuckle radius) [-]. Typical ASME value: 0.06.</ParamField>
+
+---
+
+## Partial Fill Volume — Vertical Tanks
+
+For vertical tanks, `h` is measured from the bottom of the head upward. All convex-head functions below compute the volume of fluid in the bottom head region and the cylindrical section up to height `h`.
+
+<Accordion title="V_vertical_conical — convex conical bottom">
+
+```python
+def V_vertical_conical(D: float, a: float, h: float) -> float: ...
+```
+
+`a` is the depth of the cone below the cylindrical section. For `h < a`, fluid is in the cone only. For `h ≥ a`, fluid fills the full cone plus part of the cylinder.
+
+```python
+from fluids.geometry import V_vertical_conical
+
+# 132-inch diameter vessel, 33-inch cone depth, 24 inches of liquid
+V_gal = V_vertical_conical(132., 33., 24) / 231.
+print(f"{V_gal:.2f} US gallons")   # 250.67 gal
+```
+
+</Accordion>
+
+<Accordion title="V_vertical_ellipsoidal — convex ellipsoidal bottom">
+
+```python
+def V_vertical_ellipsoidal(D: float, a: float, h: float) -> float: ...
+```
+
+Standard 2:1 semi-ellipsoidal head: `a = D/4`.
+
+```python
+from fluids.geometry import V_vertical_ellipsoidal
+
+V_gal = V_vertical_ellipsoidal(132., 33., 24) / 231.
+print(f"{V_gal:.2f} US gallons")   # 783.36 gal
+```
+
+</Accordion>
+
+<Accordion title="V_vertical_spherical — convex spherical bottom">
+
+```python
+def V_vertical_spherical(D: float, a: float, h: float) -> float: ...
+```
+
+</Accordion>
+
+<Accordion title="V_vertical_torispherical — convex torispherical bottom">
+
+```python
+def V_vertical_torispherical(D: float, f: float, k: float, h: float) -> float: ...
+```
+
+```python
+from fluids.geometry import V_vertical_torispherical
+
+V_gal = V_vertical_torispherical(D=132., f=1.0, k=0.06, h=24) / 231.
+print(f"{V_gal:.2f} US gallons")   # 904.07 gal
+```
+
+</Accordion>
+
+<Accordion title="Concave head variants">
+
+Concave heads curve inward into the vessel interior (e.g., a dished bottom that curves upward). Four concave variants are available:
+
+```python
+def V_vertical_conical_concave(D: float, a: float, h: float) -> float: ...
+def V_vertical_ellipsoidal_concave(D: float, a: float, h: float) -> float: ...
+def V_vertical_spherical_concave(D: float, a: float, h: float) -> float: ...
+def V_vertical_torispherical_concave(D: float, f: float, k: float, h: float) -> float: ...
+```
+
+For concave heads, `a` is provided as a negative value (the head extends inside the cylinder). The bottom of the vessel is at a height `|a|` above the cylinder base plane, so fluid begins accumulating above that offset.
+
+</Accordion>
+
+---
+
+## Head Surface Area Functions
+
+These functions compute the surface area of individual head geometries for use in heat transfer, insulation, and fabrication cost calculations.
+
+### `SA_ellipsoidal_head`
+
+```python
+def SA_ellipsoidal_head(D: float, a: float) -> float: ...
+```
+
+```python
+from fluids.geometry import SA_ellipsoidal_head
+
+# Spherical case: a = D/2
+SA_sphere = SA_ellipsoidal_head(D=2, a=1)
+print(f"Hemispherical: {SA_sphere:.4f} m²")   # 6.2832 m² (= πD²/2)
+
+SA_ell = SA_ellipsoidal_head(D=2, a=1.5)
+print(f"Prolate:       {SA_ell:.4f} m²")       # 8.4591 m²
+```
+
+### `SA_conical_head`
+
+```python
+def SA_conical_head(D: float, a: float) -> float: ...
+```
+
+Lateral surface area of a cone of base diameter `D` and height `a`.
+
+```python
+from fluids.geometry import SA_conical_head
+
+SA = SA_conical_head(D=2, a=1)
+print(f"Conical head SA: {SA:.4f} m²")   # 4.4429 m²
+```
+
+### `SA_guppy_head`
+
+```python
+def SA_guppy_head(D: float, a: float) -> float: ...
+```
+
+```python
+from fluids.geometry import SA_guppy_head
+
+SA = SA_guppy_head(D=2, a=1)
+print(f"Guppy head SA: {SA:.4f} m²")   # 6.6540 m²
+```
+
+### `SA_torispheroidal`
+
+```python
+def SA_torispheroidal(D: float, f: float, k: float) -> float: ...
+```
+
+<ParamField path="f" type="float" required>Dimensionless dish-radius parameter [-].</ParamField>
+<ParamField path="k" type="float" required>Dimensionless knuckle-radius parameter [-].</ParamField>
+
+```python
+from fluids.geometry import SA_torispheroidal
+
+# ASME flanged and dished (F&D) head
+SA = SA_torispheroidal(D=2.54, f=1.039370079, k=0.062362205)
+print(f"Torispherical SA: {SA:.4f} m²")   # 6.0039 m²
+```
+
+---
+
+## Geometric Utilities
+
+### `SA_partial_sphere` and `V_partial_sphere`
+
+Surface area and volume of a spherical cap (partial sphere). `h` is the height of the cap from its flat base to its apex.
+
+```python
+def SA_partial_sphere(D: float, h: float) -> float: ...
+def V_partial_sphere(D: float, h: float) -> float: ...
+```
+
+```python
+from fluids.geometry import SA_partial_sphere, V_partial_sphere
+
+SA = SA_partial_sphere(D=1.0, h=0.7)
+V  = V_partial_sphere(D=1.0, h=0.7)
+print(f"Cap surface area: {SA:.4f} m²")   # 2.1991 m²
+print(f"Cap volume:       {V:.4f} m³")    # 0.4105 m³
+```
+
+---
+
+### `A_partial_circle`
+
+Cross-sectional area of a partially filled circular cross-section. Used internally by horizontal vessel fill calculations, and useful on its own for pipe flow area calculations.
+
+```python
+def A_partial_circle(D: float, h: float) -> float: ...
+```
+
+```python
+from fluids.geometry import A_partial_circle
+
+# Circle 96 m diameter, filled to 22 m
+A = A_partial_circle(D=96.0, h=22.0)
+print(f"Wetted area: {A:.2f} m²")   # 1251.20 m²
+```
+
+---
+
+### `circle_segment_h_from_A`
+
+Inverse of `A_partial_circle` — finds the fill height `h` given a known cross-sectional area. Uses a Newton–Bisection hybrid solver.
+
+```python
+def circle_segment_h_from_A(A: float, D: float) -> float: ...
+```
+
+```python
+from fluids.geometry import circle_segment_h_from_A
+
+h = circle_segment_h_from_A(A=1251.2018147383194, D=96.0)
+print(f"Fill height: {h:.4f} m")   # 22.0000 m
+```
+
+---
+
+### `SA_partial_cylindrical_body`
+
+Wetted surface area of the cylindrical shell of a horizontal tank at a given fill height. Does not include the head areas.
+
+```python
+def SA_partial_cylindrical_body(L: float, D: float, h: float) -> float: ...
+```
+
+<ParamField path="L" type="float" required>Cylinder length [m].</ParamField>
+<ParamField path="D" type="float" required>Cylinder diameter [m].</ParamField>
+<ParamField path="h" type="float" required>Liquid height from the bottom [m].</ParamField>
+
+```python
+from fluids.geometry import SA_partial_cylindrical_body
+
+SA_wet = SA_partial_cylindrical_body(L=5.0, D=2.0, h=0.75)
+print(f"Wetted cylindrical area: {SA_wet:.4f} m²")
+```
+
+---
+
+## Worked Example: Horizontal Storage Tank Inventory
+
+This example computes the total capacity and the liquid volume at multiple fill levels for a horizontal propane storage vessel with torispherical heads (ASME F&D standard).
+
+```python
+from fluids.geometry import V_tank, V_horiz_torispherical, A_partial_circle
+
+# Vessel dimensions
+D    = 2.4     # Diameter [m]
+L    = 8.0     # Shell length [m]
+f    = 1.0     # Dish-radius parameter (ASME F&D)
+k    = 0.06    # Knuckle-radius parameter (ASME F&D)
+
+# Total volume
+V_total, V_A, V_B, V_lat = V_tank(
+    D=D, L=L, horizontal=True,
+    sideA='torispherical', sideB='torispherical',
+    sideA_f=f, sideA_k=k,
+    sideB_f=f, sideB_k=k
+)
+print(f"Total vessel volume: {V_total:.3f} m³")
+
+# Volume table at various fill fractions
+print("\nFill fraction | Fill height [m] | Volume [m³] | % of total")
+for pct in [10, 25, 50, 75, 90, 100]:
+    h = D * pct / 100.0
+    V = V_horiz_torispherical(D=D, L=L, f=f, k=k, h=h)
+    print(f"  {pct:3d}%       | {h:.3f}           | {V:.3f}       | {V/V_total*100:.1f}%")
+```
+
+<Note>
+  `V_tank` returns the total volume only (not a partial fill). Use the `V_horiz_*` or `V_vertical_*` family of functions — combined with the appropriate head partial-fill function — to calculate volumes at arbitrary liquid levels.
+</Note>
+
+---
+
+## Head Type Quick Reference
+
+<CardGroup cols={3}>
+  <Card title="Ellipsoidal" icon="circle">
+    The 2:1 semi-ellipsoidal head (`a = D/4`) is the ASME standard for moderate-pressure vessels. Volume is intermediate between flat and hemispherical.
+  </Card>
+  <Card title="Torispherical" icon="circle-notch">
+    The ASME flanged and dished (F&D) head (`f=1.0, k=0.06`) is economical to fabricate and is the most common head type for large atmospheric and low-pressure vessels.
+  </Card>
+  <Card title="Conical" icon="triangle">
+    Conical bottoms promote solids discharge and are common in reactors and hoppers. Specify `a` as the vertical depth of the cone.
+  </Card>
+  <Card title="Spherical" icon="globe">
+    Hemispherical heads (`a = D/2`) offer the highest pressure rating for a given wall thickness but are expensive to fabricate.
+  </Card>
+  <Card title="Guppy" icon="fish">
+    An asymmetric cone used in rail tanker cars and other mobile vessels where sloshing control and drainage are important.
+  </Card>
+  <Card title="Flat / None" icon="square">
+    A flat end cap. Use `sideA=None` or omit the argument. Common for low-pressure tanks and feeders.
+  </Card>
+</CardGroup>

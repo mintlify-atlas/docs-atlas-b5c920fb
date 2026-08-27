@@ -1,0 +1,197 @@
+---
+title: "Vectorized and Numba-Accelerated fluids Calculations"
+sidebarTitle: "NumPy & Numba"
+description: "Use fluids.vectorized for NumPy array inputs, or fluids.numba for Numba JIT compilation giving 6–12× speedups and easy multithreading without the Python GIL."
+---
+
+Fluids is written in pure Python, which makes it portable and easy to inspect, but scalar Python loops over thousands of operating points can be slow. Two acceleration paths are available for high-throughput work. `fluids.vectorized` wraps every fluids function with `numpy.vectorize`, enabling array inputs with minimal code change. `fluids.numba` uses Numba's JIT compiler to translate fluids functions to native machine code, unlocking true C-speed performance and the ability to release the Python GIL for genuine multithreading. Both approaches use identical function names and signatures as the base library — only the import changes.
+
+## fluids.vectorized — NumPy Arrays
+
+The `fluids.vectorized` submodule wraps all fluids functions with `numpy.vectorize`. Once imported, every function accepts NumPy arrays (or any iterable) in place of scalar floats. Results are returned as NumPy arrays of the same shape.
+
+<Steps>
+  <Step title="Import fluids.vectorized">
+    Import from the vectorized namespace. Functions keep the same names and signatures as their scalar counterparts.
+
+    ```python
+    from fluids.vectorized import *
+    import numpy as np
+    ```
+  </Step>
+  <Step title="Call functions with array inputs">
+    Pass NumPy arrays wherever a scalar float would normally go. Scalars and arrays can be mixed freely — broadcasting follows NumPy rules.
+
+    ```python
+    # Friction factor across a range of Reynolds numbers
+    Re_vals = np.array([1e3, 1e4, 1e5, 1e6])
+    fd_vals = friction_factor(Re=Re_vals, eD=1e-4)
+    print(fd_vals)
+    # [0.064      0.03088295 0.01793805 0.01400786]
+    ```
+  </Step>
+  <Step title="Switch back to scalar namespace if needed">
+    If you need scalar functions again in the same session, a subsequent star import from the main module restores them:
+
+    ```python
+    from fluids import *  # restores scalar fluids functions
+    ```
+  </Step>
+</Steps>
+
+A more complete example sweeping pipe roughness and Reynolds number simultaneously:
+
+```python
+from fluids.vectorized import *
+import numpy as np
+
+Re_grid, eD_grid = np.meshgrid(
+    np.logspace(3, 6, 50),   # Reynolds number from 1e3 to 1e6
+    np.logspace(-5, -2, 20), # relative roughness from 1e-5 to 1e-2
+)
+
+fd_grid = friction_factor(Re=Re_grid, eD=eD_grid)
+print(fd_grid.shape)   # (20, 50)
+print(fd_grid.min(), fd_grid.max())
+```
+
+<Note>
+`numpy.vectorize` is a Python-level loop — it passes one scalar at a time to the underlying function. It adds convenience and broadcasting but not raw C-speed. For large arrays or performance-critical code, use `fluids.numba` instead.
+</Note>
+
+## fluids.numba — JIT Compilation
+
+The `fluids.numba` submodule uses [Numba](https://numba.pydata.org/) to compile every fluids function to native machine code via LLVM. The speedup is typically **6–12×** over CPython for scalar-loop workloads, and can be significantly higher when combined with Numba's parallelism or vectorized SIMD instructions.
+
+Install Numba before use:
+
+```bash
+pip install numba
+```
+
+<Steps>
+  <Step title="Import fluids.numba">
+    Replace your fluids import with `fluids.numba`. All function names and signatures remain identical.
+
+    ```python
+    from fluids.numba import *
+    import numpy as np
+    ```
+  </Step>
+  <Step title="Call any fluids function — now JIT-compiled">
+    Functions are compiled on first call (one-time overhead). Subsequent calls run at native speed.
+
+    ```python
+    Re_vals = np.linspace(1e4, 1e6, 10000)
+    fd_vals = friction_factor(Re=Re_vals, eD=1e-4)
+    print(fd_vals[:5])
+    ```
+  </Step>
+  <Step title="Use Numba parallelism for maximum throughput">
+    Because JIT-compiled fluids functions release the GIL, you can call them safely from Numba parallel loops using `numba.prange`:
+
+    ```python
+    from fluids.numba import *
+    import numba
+    import numpy as np
+
+    @numba.njit(parallel=True)
+    def batch_friction(Re_arr, eD_arr):
+        out = np.empty(len(Re_arr))
+        for i in numba.prange(len(Re_arr)):
+            out[i] = friction_factor(Re_arr[i], eD_arr[i])
+        return out
+
+    Re_input = np.random.uniform(1e4, 1e6, 100_000)
+    eD_input = np.random.uniform(1e-5, 1e-3, 100_000)
+    result = batch_friction(Re_input, eD_input)
+    print(result.shape)   # (100000,)
+    ```
+  </Step>
+</Steps>
+
+<Tip>
+The first call to a JIT-compiled function incurs compilation overhead (typically 1–10 seconds depending on the function). Cache results are stored so subsequent Python sessions benefit from pre-compiled bytecode. Set the environment variable `NUMBA_FUNCTION_CACHE_SIZE=0` to disable the cache during development.
+</Tip>
+
+A real-world example — batch pressure-drop calculation for a pipeline parameter sweep:
+
+```python
+from fluids.numba import *
+import numba
+import numpy as np
+
+@numba.njit(cache=True, fastmath=True)
+def pipe_pressure_drop(Re, eD, rho, V, L, D):
+    """Darcy-Weisbach pressure drop for a single pipe segment."""
+    fd = friction_factor(Re, eD)
+    return fd * (L / D) * 0.5 * rho * V**2
+
+# Vectorised sweep — all inputs are arrays
+n = 50_000
+Re_arr  = np.random.uniform(4e3, 1e6, n)
+eD_arr  = np.full(n, 1.5e-4)          # clean steel
+rho_arr = np.full(n, 1000.0)          # water
+V_arr   = np.random.uniform(0.5, 5.0, n)
+L_arr   = np.full(n, 100.0)           # 100 m pipe
+D_arr   = np.full(n, 0.05)            # 50 mm ID
+
+# Vectorize manually over the compiled function
+dP = np.array([
+    pipe_pressure_drop(Re_arr[i], eD_arr[i], rho_arr[i], V_arr[i], L_arr[i], D_arr[i])
+    for i in range(n)
+])
+```
+
+## fluids.numba\_vectorized — Combined JIT + Array Support
+
+`fluids.numba_vectorized` combines both approaches: functions are JIT-compiled with Numba **and** wrapped for direct NumPy array inputs. This is the highest-performance option for array workloads that do not require a custom `@numba.njit` outer loop.
+
+```python
+from fluids.numba_vectorized import *
+import numpy as np
+
+# Direct array input — JIT-compiled and vectorized
+Re_vals = np.logspace(3, 7, 10000)
+fd_vals = friction_factor(Re=Re_vals, eD=1e-4)
+print(fd_vals.shape)   # (10000,)
+```
+
+<Info>
+`fluids.numba_vectorized` is loaded lazily. Import it explicitly as shown above; it will not be available as `fluids.numba_vectorized` until first imported.
+</Info>
+
+## PyPy Support
+
+Fluids fully supports [PyPy3](https://www.pypy.org/) — no code changes are required. PyPy's tracing JIT compiler achieves **6–12× speedups** over CPython for pure-Python code paths, which covers the majority of fluids functions. This is a compelling option when Numba cannot be installed (e.g., certain embedded or restricted environments) or when you want JIT benefits across an entire application, not just fluids calls.
+
+To use fluids on PyPy, install it the same way:
+
+```bash
+# In a PyPy environment
+pip install fluids
+```
+
+Then import and use fluids exactly as you would under CPython:
+
+```python
+import fluids
+
+fd = fluids.friction_factor(Re=50000, eD=1e-4)
+print(fd)   # same result, faster execution under PyPy
+```
+
+<CardGroup cols={2}>
+  <Card title="fluids.vectorized" icon="layer-group">
+    **Best for**: Quick array sweeps, interactive notebooks, prototyping. Requires only NumPy. No compilation step.
+  </Card>
+  <Card title="fluids.numba" icon="bolt">
+    **Best for**: Production throughput, Monte Carlo simulations, releasing the GIL for true parallel threads. Requires Numba.
+  </Card>
+  <Card title="fluids.numba_vectorized" icon="rocket">
+    **Best for**: Direct high-performance array calculations without a custom Numba outer loop. Requires Numba.
+  </Card>
+  <Card title="PyPy3" icon="python">
+    **Best for**: Full-application speedup without dependency on Numba. Drop-in replacement for CPython.
+  </Card>
+</CardGroup>

@@ -1,0 +1,145 @@
+{
+  "projectType": "sdk-library",
+  "projectName": "fluids",
+  "projectDescription": "A Python library for fluid dynamics calculations covering pipe flow, fittings, pumps, compressible flow, drag, two-phase flow, control valves, flow meters, atmospheric models, and particle size distributions for chemical, mechanical, and civil engineers.",
+  "theme": "palm",
+  "primaryColor": "#fbd342",
+  "lightColor": "#3b73a4",
+  "darkColor": "#e4e3de",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Guide",
+        "groups": [
+          {
+            "group": "Getting Started",
+            "pages": [
+              "introduction",
+              "installation",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "guides/units-and-si",
+              "guides/dimensionless-numbers",
+              "guides/numpy-numba"
+            ]
+          },
+          {
+            "group": "Worked Examples",
+            "pages": [
+              "guides/pipe-flow-example",
+              "guides/compressible-flow-example",
+              "guides/two-phase-flow-example"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Pipe & Fittings",
+            "pages": [
+              "api/friction",
+              "api/fittings",
+              "api/piping"
+            ]
+          },
+          {
+            "group": "Flow & Pressure",
+            "pages": [
+              "api/compressible",
+              "api/two-phase",
+              "api/two-phase-voidage",
+              "api/open-flow"
+            ]
+          },
+          {
+            "group": "Equipment",
+            "pages": [
+              "api/pump",
+              "api/control-valve",
+              "api/flow-meter",
+              "api/safety-valve",
+              "api/filters",
+              "api/jet-pump"
+            ]
+          },
+          {
+            "group": "Particles & Solids",
+            "pages": [
+              "api/drag",
+              "api/particle-size-distribution",
+              "api/saltation",
+              "api/separator"
+            ]
+          },
+          {
+            "group": "Packed & Mixed Systems",
+            "pages": [
+              "api/packed-bed",
+              "api/packed-tower",
+              "api/mixing",
+              "api/geometry"
+            ]
+          },
+          {
+            "group": "Environment & Atmosphere",
+            "pages": [
+              "api/atmosphere",
+              "api/core"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "30+ friction factor correlations including Colebrook, Clamond, and Moody",
+    "Extensive pipe fittings K-factor library (bends, contractions, diffusers, valves)",
+    "Two-phase flow pressure drop with 20+ correlations (Beggs-Brill, Friedel, Chisholm, etc.)",
+    "Compressible gas flow: isentropic compression, Panhandle, Weymouth, and more",
+    "Control valve sizing for liquid and gas per ISA/IEC standards",
+    "Differential pressure flow meters: orifice, nozzle, venturi, cone, wedge",
+    "Particle size distributions: lognormal, Rosin-Rammler, Gates-Gaudin-Schuhman",
+    "Atmospheric models: US Standard Atmosphere 1976 and NRLMSISE-00",
+    "Tank and vessel geometry: volume and surface area for all standard head types",
+    "Pump efficiency, motor efficiency, and specific speed calculations",
+    "Drag coefficient correlations for spheres and non-spherical particles",
+    "Numba and vectorized (NumPy) execution modes for high-performance applications",
+    "Pint unit-aware wrapper (fluids.units) for automatic unit conversion",
+    "Safety valve sizing per API 520/521 standard",
+    "MicroPython compatible — runs on embedded hardware"
+  ],
+  "publicApiSurface": [
+    "friction_factor(Re, eD, Method, Darcy)",
+    "Colebrook(Re, eD)",
+    "Clamond(Re, eD, fast)",
+    "nearest_pipe(Do, Di, NPS, schedule)",
+    "bend_rounded(Di, angle, fd, rc)",
+    "contraction_conical(Di1, Di2, fd, l, angle)",
+    "diffuser_conical(Di1, Di2, l, angle, fd)",
+    "two_phase_dP(m, x, rhol, D, L, rhog, mul, mug, sigma)",
+    "isothermal_gas(rho, fd, P1, P2, L, D, m)",
+    "Panhandle_A(SG, Tavg, L, D, P1, P2, Q)",
+    "size_control_valve_l(rho, Psat, Pc, mu, P1, P2, Q)",
+    "size_control_valve_g(T, MW, mu, gamma, Z, P1, P2, Q)",
+    "differential_pressure_meter_C_epsilon(D, D2, m, P1, P2, rho, mu, k, meter_type)",
+    "drag_sphere(Re, Method)",
+    "v_terminal(D, rhop, rho, mu)",
+    "ATMOSPHERE_1976(Z)",
+    "V_tank(D, L, horizontal, sideA, sideB)",
+    "SA_tank(D, L, sideA, sideB)",
+    "ParticleSizeDistribution(ds, fractions)",
+    "PSDLognormal(d_characteristic, s)",
+    "Corripio_pump_efficiency(Q)",
+    "API520_A_g(m, T, Z, MW, k, P1, P2)",
+    "Reynolds(V, D, rho, mu)",
+    "fluids.units — pint-aware wrapper module",
+    "fluids.vectorized — NumPy vectorized wrapper module",
+    "fluids.numba — Numba-compiled JIT module"
+  ]
+}

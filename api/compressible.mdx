@@ -1,0 +1,442 @@
+---
+title: "Compressible Gas Flow Functions — fluids.compressible"
+sidebarTitle: "Compressible"
+description: "Reference for compressible flow calculations in fluids.compressible — isentropic compression, critical flow, stagnation properties, and gas pipeline equations."
+---
+
+The `fluids.compressible` module provides equations for the thermodynamics and hydraulics of flowing gases. It covers the full range of engineering situations: from estimating compressor work in isentropic or isothermal processes, to determining whether flow through a nozzle is choked, to modelling pressure drop in long gas transmission pipelines. All functions accept SI units and, where appropriate, can solve for any one unknown given the others.
+
+## Compression Work
+
+These functions quantify the energy required to compress (or the energy released when expanding) a gas under idealised thermodynamic processes.
+
+### `isothermal_work_compression`
+
+```python
+isothermal_work_compression(P1: float, P2: float, T: float, Z: float = 1.0) -> float
+```
+
+Calculates the work of an isothermal compression or expansion process per mole of gas.
+
+$$W = ZRT\ln\!\left(\frac{P_2}{P_1}\right)$$
+
+Returns a positive value for compression and a negative value for expansion. The isothermal path is the theoretical minimum work for compression; real compressors always require more. An average compressibility factor `Z` may be supplied for non-ideal gases.
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `P1` | `float` | Inlet pressure, Pa |
+| `P2` | `float` | Outlet pressure, Pa |
+| `T` | `float` | Constant temperature of the process, K |
+| `Z` | `float` | Compressibility factor (default 1.0 for ideal gas) |
+
+**Returns** `W` — work per mole, J/mol.
+
+---
+
+### `isentropic_work_compression`
+
+```python
+isentropic_work_compression(
+    T1: float, k: float, Z: float = 1.0,
+    P1: float | None = None,
+    P2: float | None = None,
+    W: float | None = None,
+    eta: float | None = None
+) -> float
+```
+
+Calculates work for an isentropic (adiabatic) compression or expansion. Given any three of `W`, `P1`, `P2`, and `eta`, the function returns the fourth. The same equation applies to a polytropic process when `n` (polytropic exponent) is substituted for `k` and a polytropic efficiency is used.
+
+$$W = \frac{k}{k-1}ZRT_1\left[\left(\frac{P_2}{P_1}\right)^{(k-1)/k}-1\right]\big/\eta$$
+
+<Note>
+Exactly three of `W`, `P1`, `P2`, and `eta` must be provided; the function raises `ValueError` if this condition is not met.
+</Note>
+
+---
+
+### `isentropic_T_rise_compression`
+
+```python
+isentropic_T_rise_compression(
+    T1: float, P1: float, P2: float, k: float, eta: float = 1
+) -> float
+```
+
+Returns the outlet temperature after isentropic compression with efficiency `eta`. Defaults to an ideal (100 %) adiabatic process when `eta` is omitted.
+
+---
+
+### `isentropic_efficiency`
+
+```python
+isentropic_efficiency(
+    P1: float, P2: float, k: float,
+    eta_s: float | None = None,
+    eta_p: float | None = None
+) -> float
+```
+
+Converts between isentropic efficiency `eta_s` and polytropic efficiency `eta_p` for a given pressure ratio and isentropic exponent. Supply exactly one of the two efficiency values; the other is returned.
+
+---
+
+### `polytropic_exponent`
+
+```python
+polytropic_exponent(
+    k: float,
+    n: float | None = None,
+    eta_p: float | None = None
+) -> float
+```
+
+Converts between the polytropic exponent `n` and polytropic efficiency `eta_p`. Provide one; receive the other.
+
+---
+
+### Compression example
+
+```python
+from fluids import isentropic_work_compression, isentropic_T_rise_compression
+
+W = isentropic_work_compression(T1=300, k=1.4, Z=1.0, P1=101325, P2=500000, eta=0.85)
+print(f'Work = {W:.0f} J/mol')
+
+T2 = isentropic_T_rise_compression(T1=300, P1=101325, P2=500000, k=1.4, eta=0.85)
+print(f'Outlet T = {T2:.1f} K')
+```
+
+---
+
+## Critical Flow Conditions
+
+Choked (sonic) flow occurs when the downstream pressure falls below the critical value, limiting the mass flow rate. These functions identify and characterise that condition.
+
+### `T_critical_flow`
+
+```python
+T_critical_flow(T: float, k: float) -> float
+```
+
+Returns the critical (throat) temperature for isentropic flow at Ma = 1, given the stagnation temperature `T` and isentropic exponent `k`.
+
+$$\frac{T^*}{T_0} = \frac{2}{k+1}$$
+
+---
+
+### `P_critical_flow`
+
+```python
+P_critical_flow(P: float, k: float) -> float
+```
+
+Returns the critical pressure at a sonic throat from the stagnation pressure `P` and isentropic exponent `k`.
+
+$$\frac{P^*}{P_0} = \left(\frac{2}{k+1}\right)^{k/(k-1)}$$
+
+---
+
+### `P_isothermal_critical_flow`
+
+```python
+P_isothermal_critical_flow(P: float, fd: float, D: float, L: float) -> float
+```
+
+Returns the minimum achievable downstream pressure for isothermal flow in a pipe of length `L`, diameter `D`, and Darcy friction factor `fd`, starting from upstream pressure `P`. Any downstream pressure below this value produces choked flow.
+
+---
+
+### `is_critical_flow`
+
+```python
+is_critical_flow(P1: float, P2: float, k: float) -> bool
+```
+
+Returns `True` if flow driven by pressures `P1` → `P2` is choked for a gas with isentropic exponent `k`. Internally calls `P_critical_flow` and compares with `P2`.
+
+---
+
+### Critical flow example
+
+```python
+from fluids import T_critical_flow, P_critical_flow, is_critical_flow
+
+Tc = T_critical_flow(T=300, k=1.4)
+Pc = P_critical_flow(P=200e3, k=1.4)
+choked = is_critical_flow(P1=200e3, P2=50e3, k=1.4)
+print(f'Tc={Tc:.1f} K, Pc={Pc/1e3:.1f} kPa, choked={choked}')
+```
+
+---
+
+## Stagnation Properties
+
+Stagnation (total) conditions represent the state a flowing fluid would reach if decelerated isentropically to rest. They are the reference conditions for nozzle and diffuser calculations.
+
+### `stagnation_energy`
+
+```python
+stagnation_energy(V: float) -> float
+```
+
+Returns the kinetic energy per unit mass (stagnation enthalpy rise) for a fluid moving at velocity `V`.
+
+$$\Delta H = \frac{V^2}{2}$$
+
+---
+
+### `P_stagnation`
+
+```python
+P_stagnation(P: float, T: float, Tst: float, k: float) -> float
+```
+
+Returns the stagnation pressure `Pst` from the static pressure `P`, static temperature `T`, stagnation temperature `Tst`, and isentropic exponent `k`.
+
+---
+
+### `T_stagnation`
+
+```python
+T_stagnation(T: float, P: float, Pst: float, k: float) -> float
+```
+
+Returns the stagnation temperature `Tst` from the static temperature `T`, static pressure `P`, stagnation pressure `Pst`, and isentropic exponent `k`.
+
+---
+
+### `T_stagnation_ideal`
+
+```python
+T_stagnation_ideal(T: float, V: float, Cp: float) -> float
+```
+
+Returns the stagnation temperature for an ideal gas using the calorically perfect relation:
+
+$$T_{st} = T + \frac{V^2}{2C_p}$$
+
+---
+
+## Isothermal Gas Pipeline
+
+The isothermal gas equation models steady compressible flow through a pipe, accounting for friction and the expansion of gas as pressure drops. It is suitable for gas distribution networks where heat exchange with the surroundings keeps the temperature approximately constant.
+
+### `isothermal_gas`
+
+```python
+isothermal_gas(
+    rho: float, fd: float,
+    P1: float | None = None,
+    P2: float | None = None,
+    L: float | None = None,
+    D: float | None = None,
+    m: float | None = None
+) -> float
+```
+
+$$\dot{m}^2 = \frac{\left(\frac{\pi D^2}{4}\right)^2 \rho_\text{avg}(P_1^2-P_2^2)}{P_1\!\left(f_d\dfrac{L}{D} + 2\ln\dfrac{P_1}{P_2}\right)}$$
+
+Solves for whichever single parameter (`m`, `P1`, `P2`, `L`, or `D`) is left as `None`, given the other four. An average gas density `rho` and Darcy friction factor `fd` must always be provided.
+
+<Warning>
+A `ValueError` is raised if the requested flow conditions would require a downstream pressure below the isothermal critical flow pressure (choked flow).
+</Warning>
+
+| Parameter | Units | Description |
+|-----------|-------|-------------|
+| `rho` | kg/m³ | Average gas density in pipe |
+| `fd` | — | Darcy friction factor |
+| `P1` | Pa | Upstream pressure |
+| `P2` | Pa | Downstream pressure |
+| `L` | m | Pipe length |
+| `D` | m | Pipe diameter |
+| `m` | kg/s | Mass flow rate |
+
+---
+
+### Isothermal pipeline example
+
+```python
+from fluids import isothermal_gas
+
+# Find outlet pressure
+P2 = isothermal_gas(rho=5.0, fd=0.015, P1=600e3, L=5000, D=0.154, m=5.0)
+print(f'P2 = {P2/1e3:.1f} kPa')
+
+# Find required diameter
+D = isothermal_gas(rho=5.0, fd=0.015, P1=600e3, P2=500e3, L=5000, m=5.0)
+print(f'D = {D*1000:.1f} mm')
+```
+
+---
+
+## Natural Gas Transmission Correlations
+
+These empirical equations are used throughout the natural gas industry to size and rate transmission pipelines. All functions share a common interface: supply all parameters except the one to solve for, which should be passed as `None`. The quantity `Q` is the volumetric flow rate at standard conditions (m³/s).
+
+All functions accept the following optional keyword arguments:
+
+| Keyword | Default | Description |
+|---------|---------|-------------|
+| `Ts` | 288.7 K | Standard temperature |
+| `Ps` | 101 325 Pa | Standard pressure |
+| `Zavg` | 1.0 | Average compressibility factor |
+| `E` | varies | Pipeline efficiency factor |
+
+<Tabs>
+  <Tab title="Panhandle A & B">
+    ### `Panhandle_A`
+
+    ```python
+    Panhandle_A(
+        SG: float, Tavg: float,
+        L: float | None = None, D: float | None = None,
+        P1: float | None = None, P2: float | None = None,
+        Q: float | None = None,
+        Ts: float = 288.7, Ps: float = 101325.0,
+        Zavg: float = 1.0, E: float = 0.92
+    ) -> float
+    ```
+
+    Panhandle A (Eastern Gas Transmission) equation — well-suited to partially turbulent flow. Default pipeline efficiency `E = 0.92`.
+
+    ### `Panhandle_B`
+
+    ```python
+    Panhandle_B(
+        SG: float, Tavg: float,
+        L: float | None = None, D: float | None = None,
+        P1: float | None = None, P2: float | None = None,
+        Q: float | None = None,
+        Ts: float = 288.7, Ps: float = 101325.0,
+        Zavg: float = 1.0, E: float = 0.92
+    ) -> float
+    ```
+
+    Panhandle B (Revised Panhandle) equation — preferred for large-diameter, high-pressure lines where fully turbulent conditions prevail. Default `E = 0.92`.
+  </Tab>
+
+  <Tab title="Weymouth & Spitzglass">
+    ### `Weymouth`
+
+    ```python
+    Weymouth(
+        SG: float, Tavg: float,
+        L: float | None = None, D: float | None = None,
+        P1: float | None = None, P2: float | None = None,
+        Q: float | None = None,
+        Ts: float = 288.7, Ps: float = 101325.0,
+        Zavg: float = 1.0, E: float = 0.92
+    ) -> float
+    ```
+
+    Weymouth equation — commonly used for smaller gathering lines where fully turbulent flow may not be established. Default `E = 0.92`.
+
+    ### `Spitzglass_high`
+
+    ```python
+    Spitzglass_high(
+        SG: float, Tavg: float,
+        L: float | None = None, D: float | None = None,
+        P1: float | None = None, P2: float | None = None,
+        Q: float | None = None,
+        Ts: float = 288.7, Ps: float = 101325.0,
+        Zavg: float = 1.0, E: float = 1.0
+    ) -> float
+    ```
+
+    Spitzglass high-pressure equation (> 1 psig). Default `E = 1.0`.
+
+    ### `Spitzglass_low`
+
+    ```python
+    Spitzglass_low(
+        SG: float, Tavg: float,
+        L: float | None = None, D: float | None = None,
+        P1: float | None = None, P2: float | None = None,
+        Q: float | None = None,
+        Ts: float = 288.7, Ps: float = 101325.0,
+        Zavg: float = 1.0, E: float = 1.0
+    ) -> float
+    ```
+
+    Spitzglass low-pressure equation (≤ 1 psig). Default `E = 1.0`.
+  </Tab>
+
+  <Tab title="Other Correlations">
+    ### `Oliphant`
+
+    ```python
+    Oliphant(
+        SG: float, Tavg: float,
+        L: float | None = None, D: float | None = None,
+        P1: float | None = None, P2: float | None = None,
+        Q: float | None = None,
+        Ts: float = 288.7, Ps: float = 101325.0,
+        Zavg: float = 1.0, E: float = 1.0
+    ) -> float
+    ```
+
+    ### `Fritzsche`
+
+    ```python
+    Fritzsche(
+        SG: float, Tavg: float,
+        L: float | None = None, D: float | None = None,
+        P1: float | None = None, P2: float | None = None,
+        Q: float | None = None,
+        Ts: float = 288.7, Ps: float = 101325.0,
+        Zavg: float = 1.0, E: float = 1.0
+    ) -> float
+    ```
+
+    ### `Muller`
+
+    Requires gas viscosity `mu` in addition to the standard parameters.
+
+    ```python
+    Muller(
+        SG: float, Tavg: float, mu: float,
+        L: float | None = None, D: float | None = None,
+        P1: float | None = None, P2: float | None = None,
+        Q: float | None = None,
+        Ts: float = 288.7, Ps: float = 101325.0,
+        Zavg: float = 1.0, E: float = 1.0
+    ) -> float
+    ```
+
+    ### `IGT`
+
+    Institute of Gas Technology equation. Requires gas viscosity `mu`.
+
+    ```python
+    IGT(
+        SG: float, Tavg: float, mu: float,
+        L: float | None = None, D: float | None = None,
+        P1: float | None = None, P2: float | None = None,
+        Q: float | None = None,
+        Ts: float = 288.7, Ps: float = 101325.0,
+        Zavg: float = 1.0, E: float = 1.0
+    ) -> float
+    ```
+  </Tab>
+</Tabs>
+
+### Gas pipeline correlation example
+
+```python
+from fluids.compressible import Weymouth, Panhandle_A
+
+# Solve for flow rate Q (m^3/s at standard conditions)
+Q = Weymouth(SG=0.65, Tavg=288.15, L=50e3, D=0.3, P1=6e6, P2=5e6)
+print(f'Weymouth Q = {Q:.4f} m^3/s')
+
+# Solve for outlet pressure
+P2 = Panhandle_A(SG=0.65, Tavg=288.15, L=50e3, D=0.3, P1=6e6, Q=Q)
+print(f'Panhandle A P2 = {P2/1e6:.3f} MPa')
+```
+
+<Info>
+All natural gas correlations use volumetric flow `Q` at the reference state defined by `Ts` and `Ps`. To convert to mass flow, multiply by the gas density at standard conditions: `rho_std = SG * 1.205` (kg/m³, air density at 15 °C).
+</Info>

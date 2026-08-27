@@ -1,0 +1,183 @@
+---
+title: "Calculating Pressure Drop in a Pipe System"
+sidebarTitle: "Pipe Flow"
+description: "End-to-end example calculating total pressure drop through a 50 m water pipeline with two 90° bends and a gate valve using fluids friction and fittings modules."
+---
+
+Single-phase liquid flow through a straight steel pipe with fittings is one of the most common calculations in process and mechanical engineering. This example walks through a complete pressure drop analysis for a 50 m commercial steel pipeline carrying water at 20°C, including two 90° rounded bends and a fully-open gate valve, using the `fluids` friction and fittings modules.
+
+## Problem Setup
+
+The system under analysis has the following characteristics:
+
+**Fluid — Water at 20°C**
+- Density: ρ = 998 kg/m³
+- Dynamic viscosity: μ = 1.002×10⁻³ Pa·s
+
+**Pipe**
+- Nominal Pipe Size (NPS): 2-inch, Schedule 40
+- Inner diameter looked up with `nearest_pipe`
+- Material: commercial steel, roughness ε = 4.6×10⁻⁵ m
+
+**Flow rate**
+- Volumetric: Q = 10 m³/h
+
+**Fittings**
+- 2 × 90° rounded bends, radius of curvature rc = 1.5 Di
+- 1 × fully-open gate valve (angle = 0°)
+
+The total pressure drop is the sum of contributions from pipe friction (Darcy-Weisbach), the two bends, and the valve. All loss coefficients are converted to pressure drop using ΔP = K · ½ρV².
+
+## Step-by-Step Solution
+
+<Steps>
+  <Step title="Look up pipe geometry and compute velocity">
+    `nearest_pipe` returns the NPS, inside diameter Di, outside diameter Do, and wall thickness t for any standard ASME schedule. From Di the cross-sectional area and mean flow velocity are derived.
+
+    ```python
+    import math
+    from fluids import nearest_pipe, friction_factor, Reynolds
+    from fluids.fittings import bend_rounded, K_gate_valve_Crane
+
+    # --- Pipe geometry ---
+    NPS, Di, Do, t = nearest_pipe(NPS=2, schedule='40')
+    A = math.pi / 4 * Di**2  # cross-sectional area, m^2
+    print(f'Di = {Di*1000:.2f} mm, Do = {Do*1000:.2f} mm')
+    # Di = 52.48 mm, Do = 60.30 mm
+    ```
+  </Step>
+
+  <Step title="Calculate Reynolds number and friction factor">
+    The Darcy friction factor is looked up with `friction_factor`, which automatically selects the laminar or turbulent regime and defaults to the highly accurate Clamond method.
+
+    ```python
+    # --- Fluid properties ---
+    rho = 998.0    # kg/m3
+    mu = 1.002e-3  # Pa.s
+
+    # --- Flow rate ---
+    Q = 10 / 3600  # m3/s  (10 m3/h)
+    V = Q / A      # mean velocity, m/s
+
+    # --- Reynolds number and friction factor ---
+    Re = Reynolds(V=V, D=Di, rho=rho, mu=mu)
+    roughness = 4.6e-5  # commercial steel, m
+    eD = roughness / Di
+    fd = friction_factor(Re=Re, eD=eD)
+    print(f'V  = {V:.3f} m/s')
+    print(f'Re = {Re:.0f}')
+    print(f'fd = {fd:.5f}')
+    ```
+
+    A Reynolds number well above 4000 confirms fully turbulent flow, where the Colebrook-type correlations are most accurate.
+  </Step>
+
+  <Step title="Compute straight-pipe pressure drop">
+    The Darcy-Weisbach equation gives the frictional pressure drop along the 50 m run of straight pipe.
+
+    ```python
+    # --- Straight pipe pressure drop (Darcy-Weisbach) ---
+    L = 50.0  # m
+    dP_pipe = fd * (L / Di) * 0.5 * rho * V**2
+    print(f'Pipe dP:  {dP_pipe:.1f} Pa')
+    ```
+  </Step>
+
+  <Step title="Add fitting losses — bends and gate valve">
+    `bend_rounded` calculates the loss coefficient K for a rounded bend given pipe diameter, deflection angle, Darcy friction factor, and radius of curvature. `K_gate_valve_Crane` applies the Crane TP-410 method for a gate valve; with D1 = D2 and angle = 0° (fully open) this reduces to K = 8 fd.
+
+    ```python
+    # --- Fittings: two 90-degree rounded bends ---
+    K_bend = bend_rounded(Di=Di, angle=90, fd=fd, rc=1.5*Di)
+    dP_bends = 2 * K_bend * 0.5 * rho * V**2
+
+    # --- Gate valve (fully open) ---
+    K_gate = K_gate_valve_Crane(D1=Di, D2=Di, angle=0, fd=fd)
+    dP_valve = K_gate * 0.5 * rho * V**2
+
+    print(f'K_bend = {K_bend:.4f}  (each bend)')
+    print(f'K_gate = {K_gate:.4f}')
+    print(f'Bends dP: {dP_bends:.1f} Pa')
+    print(f'Valve dP: {dP_valve:.1f} Pa')
+    ```
+  </Step>
+
+  <Step title="Sum all contributions">
+    ```python
+    # --- Total pressure drop ---
+    dP_total = dP_pipe + dP_bends + dP_valve
+    print(f'\n--- Pressure drop summary ---')
+    print(f'Pipe:  {dP_pipe:.1f} Pa  ({dP_pipe/dP_total*100:.1f}%)')
+    print(f'Bends: {dP_bends:.1f} Pa  ({dP_bends/dP_total*100:.1f}%)')
+    print(f'Valve: {dP_valve:.1f} Pa  ({dP_valve/dP_total*100:.1f}%)')
+    print(f'Total: {dP_total:.1f} Pa  ({dP_total/1e3:.2f} kPa)')
+    ```
+  </Step>
+</Steps>
+
+## Full Script
+
+The complete runnable script, combining all the steps above:
+
+```python
+import math
+from fluids import nearest_pipe, friction_factor, Reynolds
+from fluids.fittings import bend_rounded, K_gate_valve_Crane
+
+# --- Pipe geometry ---
+NPS, Di, Do, t = nearest_pipe(NPS=2, schedule='40')
+A = math.pi / 4 * Di**2  # cross-sectional area, m^2
+
+# --- Fluid properties ---
+rho = 998.0    # kg/m3
+mu = 1.002e-3  # Pa.s
+
+# --- Flow rate ---
+Q = 10 / 3600  # m3/s  (10 m3/h)
+V = Q / A      # mean velocity, m/s
+
+# --- Reynolds number and friction factor ---
+Re = Reynolds(V=V, D=Di, rho=rho, mu=mu)
+roughness = 4.6e-5  # commercial steel, m
+eD = roughness / Di
+fd = friction_factor(Re=Re, eD=eD)
+print(f'Re = {Re:.0f}, fd = {fd:.5f}')
+
+# --- Straight pipe pressure drop (Darcy-Weisbach) ---
+L = 50.0  # m
+dP_pipe = fd * (L / Di) * 0.5 * rho * V**2
+
+# --- Fittings: two 90-degree rounded bends ---
+K_bend = bend_rounded(Di=Di, angle=90, fd=fd, rc=1.5*Di)
+dP_bends = 2 * K_bend * 0.5 * rho * V**2
+
+# --- Gate valve (fully open) ---
+K_gate = K_gate_valve_Crane(D1=Di, D2=Di, angle=0, fd=fd)
+dP_valve = K_gate * 0.5 * rho * V**2
+
+# --- Total pressure drop ---
+dP_total = dP_pipe + dP_bends + dP_valve
+print(f'Pipe:  {dP_pipe:.1f} Pa')
+print(f'Bends: {dP_bends:.1f} Pa')
+print(f'Valve: {dP_valve:.1f} Pa')
+print(f'Total: {dP_total:.1f} Pa')
+```
+
+## Interpreting the Results
+
+For a 2-inch schedule-40 pipe at 10 m³/h, the straight-pipe segment accounts for the majority of the overall pressure drop. The two 90° bends each contribute a moderate fraction of the pipe loss — roughly 10–20% each depending on the exact rc/Di ratio — while a fully-open gate valve with the same bore as the pipe adds only a very small penalty (K ≈ 8 fd ≈ 0.14), since gate valves are designed to be near-zero resistance when fully open.
+
+If the gate valve were partially closed, the loss coefficient would rise steeply. Replacing the rounded bends with sharp miter bends (`bend_miter`) would also significantly increase the fitting losses. These sensitivity checks are straightforward to run by substituting the appropriate `fluids.fittings` function.
+
+<Tip>
+  Call `friction_factor_methods(Re=Re, eD=eD)` to get a list of all available friction factor correlations for your flow conditions, then pass `Method='Colebrook'` or another name to compare results. For most turbulent engineering flows the differences are well under 1%, but the comparison is useful for uncertainty analysis or matching a legacy calculation.
+</Tip>
+
+<CardGroup cols={2}>
+  <Card title="Friction Factor API" icon="function" href="/api/friction">
+    Complete reference for `friction_factor`, `friction_factor_methods`, and curved-pipe correlations.
+  </Card>
+  <Card title="Fittings API" icon="pipe-valve" href="/api/fittings">
+    Loss coefficients for bends, valves, contractions, expansions, and more from the `fluids.fittings` module.
+  </Card>
+</CardGroup>

@@ -1,0 +1,447 @@
+---
+title: "Two-Phase Void Fraction Correlations — fluids.two_phase_voidage"
+sidebarTitle: "Void Fraction"
+description: "Reference for void fraction and liquid holdup correlations in fluids.two_phase_voidage — Homogeneous, Lockhart-Martinelli, Chisholm, Rouhani-Axelsson, and more."
+---
+
+Void fraction (α) is the cross-sectional area fraction occupied by the gas phase in a two-phase flow. It is a fundamental quantity that appears in every pressure-drop model that distinguishes gravitational from frictional losses, and it determines the in-situ inventory of each phase in a pipe or vessel. The `fluids.two_phase_voidage` module collects over twenty peer-reviewed correlations, ranging from the simple homogeneous model to sophisticated drift-flux approaches, together with a unified dispatcher (`liquid_gas_voidage`) and utility functions for mixture density and two-phase viscosity.
+
+## What Is Void Fraction?
+
+Void fraction links the flowing quality `x` (gas mass fraction) to the in-situ volume fractions. For a pipe of cross-sectional area `A`:
+
+$$\alpha = \frac{A_g}{A} \qquad 1 - \alpha = \frac{A_l}{A}$$
+
+The void fraction sets the mixture density used in gravitational pressure drop calculations:
+
+$$\rho_\text{mix} = \alpha\,\rho_g + (1 - \alpha)\,\rho_l$$
+
+Different correlations account for slip between phases to varying degrees. The homogeneous model assumes equal phase velocities (maximum α for a given quality), while slip-ratio models predict lower α because the faster-moving gas occupies less cross-sectional area at any instant.
+
+<Info>
+Liquid holdup is simply `1 - α`. All functions in this module return α directly.
+</Info>
+
+---
+
+## Primary Interface
+
+### `liquid_gas_voidage`
+
+```python
+liquid_gas_voidage(
+    x: float, rhol: float, rhog: float,
+    D: float | None = None,
+    m: float | None = None,
+    mul: float | None = None,
+    mug: float | None = None,
+    sigma: float | None = None,
+    P: float | None = None,
+    Pc: float | None = None,
+    angle: float = 0,
+    g: float = 9.80665,
+    Method: str | None = None
+) -> float
+```
+
+Unified dispatcher for all void fraction correlations. If `Method` is `None`, the `'homogeneous'` model is used by default. Pass any correlation name returned by `liquid_gas_voidage_methods` to use a specific model.
+
+| Parameter | Units | Description |
+|-----------|-------|-------------|
+| `x` | — | Quality (gas mass fraction, 0–1) |
+| `rhol` | kg/m³ | Liquid phase density |
+| `rhog` | kg/m³ | Gas phase density |
+| `D` | m | Pipe inner diameter (required by some methods) |
+| `m` | kg/s | Total mass flow rate (required by some methods) |
+| `mul` | Pa·s | Liquid dynamic viscosity (required by some methods) |
+| `mug` | Pa·s | Gas dynamic viscosity (required by some methods) |
+| `sigma` | N/m | Surface tension (required by drift-flux methods) |
+| `P` | Pa | Operating pressure (required by some methods) |
+| `Pc` | Pa | Critical pressure (required by some methods) |
+| `angle` | ° | Channel inclination from horizontal |
+| `Method` | str | Correlation name |
+
+---
+
+### `liquid_gas_voidage_methods`
+
+```python
+liquid_gas_voidage_methods(
+    x: float, rhol: float, rhog: float,
+    D: float | None = None,
+    m: float | None = None,
+    mul: float | None = None,
+    mug: float | None = None,
+    sigma: float | None = None,
+    P: float | None = None,
+    Pc: float | None = None,
+    angle: float = 0.0,
+    g: float = 9.80665,
+    check_ranges: bool = False
+) -> list[str]
+```
+
+Returns the list of correlation names that can be applied with the provided inputs. Up to 29 methods are available; the count depends on which optional inputs are supplied.
+
+---
+
+### Comparison example
+
+```python
+from fluids.two_phase_voidage import homogeneous, Zivi, liquid_gas_voidage_methods, liquid_gas_voidage
+
+x = 0.2     # quality (gas mass fraction)
+rhol = 800  # kg/m^3 liquid density
+rhog = 10   # kg/m^3 gas density
+
+alpha_hom  = homogeneous(x, rhol, rhog)
+alpha_zivi = Zivi(x, rhol, rhog)
+print(f'Homogeneous: {alpha_hom:.4f}')
+print(f'Zivi:        {alpha_zivi:.4f}')
+
+# With more inputs, more methods are available
+methods = liquid_gas_voidage_methods(
+    x=x, rhol=rhol, rhog=rhog,
+    m=1.0, D=0.05, mul=5e-4, mug=2e-5, sigma=0.02
+)
+print(f'Available methods: {len(methods)}')
+
+alpha_rouhani = liquid_gas_voidage(
+    x=x, rhol=rhol, rhog=rhog,
+    m=1.0, D=0.05, sigma=0.02,
+    Method='Rouhani 1'
+)
+print(f'Rouhani 1: {alpha_rouhani:.4f}')
+```
+
+---
+
+## Correlations Requiring Only x, rhol, rhog
+
+These are the simplest correlations; they need only the quality and phase densities.
+
+### `homogeneous`
+
+```python
+homogeneous(x: float, rhol: float, rhog: float) -> float
+```
+
+Assumes equal phase velocities (no slip). Gives the highest possible α for a given quality.
+
+$$\alpha = \frac{1}{1 + \dfrac{1-x}{x}\,\dfrac{\rho_g}{\rho_l}}$$
+
+---
+
+### `Zivi`
+
+```python
+Zivi(x: float, rhol: float, rhog: float) -> float
+```
+
+Slip-ratio model from minimum entropy production. Simple and widely cited.
+
+$$\alpha = \left[1 + \frac{1-x}{x}\left(\frac{\rho_g}{\rho_l}\right)^{2/3}\right]^{-1}$$
+
+---
+
+### `Smith`
+
+```python
+Smith(x: float, rhol: float, rhog: float) -> float
+```
+
+Equal velocity head model (Smith, 1969) with an entrainment factor `K = 0.4`. Balances the kinetic energy of the two phases.
+
+---
+
+### `Fauske`
+
+```python
+Fauske(x: float, rhol: float, rhog: float) -> float
+```
+
+Simple slip-ratio model; uses `(ρg/ρl)^0.5` as the slip correction.
+
+$$\alpha = \left[1 + \frac{1-x}{x}\left(\frac{\rho_g}{\rho_l}\right)^{0.5}\right]^{-1}$$
+
+---
+
+### `Chisholm_voidage`
+
+```python
+Chisholm_voidage(x: float, rhol: float, rhog: float) -> float
+```
+
+Chisholm's (1973) void fraction formula, self-consistent with the Chisholm pressure-drop multiplier. Includes a term that accounts for the variation of slip with quality.
+
+---
+
+### `Chisholm_Armand`
+
+```python
+Chisholm_Armand(x: float, rhol: float, rhog: float) -> float
+```
+
+Combines the Armand and homogeneous void fractions via a modified formula.
+
+---
+
+### `Armand`
+
+```python
+Armand(x: float, rhol: float, rhog: float) -> float
+```
+
+A widely used empirical correlation based on the Armand coefficient.
+
+---
+
+### `Nishino_Yamazaki`
+
+```python
+Nishino_Yamazaki(x: float, rhol: float, rhog: float) -> float
+```
+
+Developed for vertical upward flow; applies a density-ratio-weighted correction.
+
+---
+
+### `Gregory_Scott`
+
+```python
+Gregory_Scott(x: float, rhol: float, rhog: float) -> float
+```
+
+Gregory and Scott (1969) correlation; applicable to slug flow conditions.
+
+---
+
+### `Huq_Loth`
+
+```python
+Huq_Loth(x: float, rhol: float, rhog: float) -> float
+```
+
+Simple algebraic model from Huq and Loth (1992).
+
+---
+
+## Correlations Requiring Viscosities
+
+### `Thom`
+
+```python
+Thom(x: float, rhol: float, rhog: float, mul: float, mug: float) -> float
+```
+
+Based on boiling water data. Uses viscosity ratio with exponent 0.18 alongside density ratio with exponent 0.89.
+
+$$\alpha = \left[1 + \frac{1-x}{x}\left(\frac{\rho_g}{\rho_l}\right)^{0.89}\left(\frac{\mu_l}{\mu_g}\right)^{0.18}\right]^{-1}$$
+
+---
+
+### `Turner_Wallis`
+
+```python
+Turner_Wallis(x: float, rhol: float, rhog: float, mul: float, mug: float) -> float
+```
+
+The separate-cylinders model of Turner and Wallis (1965). Uses `(1-x/x)^0.72` quality dependence.
+
+---
+
+### `Baroczy`
+
+```python
+Baroczy(x: float, rhol: float, rhog: float, mul: float, mug: float) -> float
+```
+
+Baroczy (1965) method based on a property index `(μl/μg)^0.2 (ρg/ρl)^0.2`.
+
+---
+
+### `Domanski_Didion`
+
+```python
+Domanski_Didion(x: float, rhol: float, rhog: float, mul: float, mug: float) -> float
+```
+
+Domanski and Didion (1983) model for refrigerant condensation.
+
+---
+
+## Correlations Requiring Flow Rate and Diameter
+
+These drift-flux and flow-pattern-based methods account for the actual velocity field and are generally more accurate in specific flow regimes.
+
+### `Guzhov`
+
+```python
+Guzhov(x: float, rhol: float, rhog: float, m: float, D: float) -> float
+```
+
+Uses the mixture Froude number to account for buoyancy effects.
+
+---
+
+### `Kawahara`
+
+```python
+Kawahara(x: float, rhol: float, rhog: float, D: float) -> float
+```
+
+Kawahara et al. (2002) correlation specific to microchannels; uses `D` to capture channel-size effects.
+
+---
+
+### `Tandon_Varma_Gupta`
+
+```python
+Tandon_Varma_Gupta(x: float, rhol: float, rhog: float, mul: float, mug: float, m: float, D: float) -> float
+```
+
+Developed from condensation data for refrigerants; requires all phase properties and flow conditions.
+
+---
+
+### `Harms`
+
+```python
+Harms(x: float, rhol: float, rhog: float, mul: float, mug: float, m: float, D: float) -> float
+```
+
+Harms et al. (2003) correlation for small-diameter tubes.
+
+---
+
+### `Nicklin_Wilkes_Davidson`
+
+```python
+Nicklin_Wilkes_Davidson(x: float, rhol: float, rhog: float, m: float, D: float, g: float = 9.80665) -> float
+```
+
+Nicklin–Wilkes–Davidson (1962) drift-flux model for slug flow. The distribution coefficient and drift velocity are computed from the mixture velocity and buoyancy.
+
+---
+
+### `Rouhani_1` and `Rouhani_2`
+
+```python
+Rouhani_1(x: float, rhol: float, rhog: float, sigma: float, m: float, D: float, g: float = 9.80665) -> float
+Rouhani_2(x: float, rhol: float, rhog: float, sigma: float, m: float, D: float, g: float = 9.80665) -> float
+```
+
+Two variants of the Rouhani–Axelsson (1970) drift-flux model. Both require surface tension for the drift velocity calculation. `Rouhani_1` is appropriate for void fractions above about 0.1; `Rouhani_2` has different distribution coefficients for higher-quality flows.
+
+---
+
+### `Steiner`
+
+```python
+Steiner(x: float, rhol: float, rhog: float, sigma: float, m: float, D: float, g: float = 9.80665) -> float
+```
+
+Steiner's (1993) drift-flux model. Requires surface tension.
+
+---
+
+### `Dix`
+
+```python
+Dix(x: float, rhol: float, rhog: float, sigma: float, m: float, D: float, g: float = 9.80665) -> float
+```
+
+Dix (1971) drift-flux correlation with a variable distribution coefficient.
+
+---
+
+### `Graham`
+
+```python
+Graham(x: float, rhol: float, rhog: float, mul: float, mug: float, m: float, D: float, g: float = 9.80665) -> float
+```
+
+Graham (1998) method requiring full phase properties plus flow conditions.
+
+---
+
+### `Yashar`
+
+```python
+Yashar(x: float, rhol: float, rhog: float, mul: float, mug: float, m: float, D: float, g: float = 9.80665) -> float
+```
+
+Yashar et al. (2001) correlation for refrigerant condensation in horizontal tubes.
+
+---
+
+### `Xu_Fang_voidage`
+
+```python
+Xu_Fang_voidage(x: float, rhol: float, rhog: float, m: float, D: float, g: float = 9.80665) -> float
+```
+
+Xu and Fang (2014) void fraction correlation, companion to their pressure-drop model.
+
+---
+
+### `Woldesemayat_Ghajar`
+
+```python
+Woldesemayat_Ghajar(
+    x: float, rhol: float, rhog: float, sigma: float,
+    m: float, D: float, P: float,
+    angle: float = 0, g: float = 9.80665
+) -> float
+```
+
+Woldesemayat and Ghajar (2007) general drift-flux correlation with inclination support. Requires surface tension, pressure, and pipe angle.
+
+---
+
+## Utility Functions
+
+### `density_two_phase`
+
+```python
+density_two_phase(alpha: float, rhol: float, rhog: float) -> float
+```
+
+Computes the in-situ mixture density from void fraction:
+
+$$\rho_\text{mix} = \alpha\,\rho_g + (1 - \alpha)\,\rho_l$$
+
+---
+
+### `two_phase_voidage_experimental`
+
+```python
+two_phase_voidage_experimental(rho_lg: float, rhol: float, rhog: float) -> float
+```
+
+Back-calculates void fraction from a measured mixture density `rho_lg` (e.g. from a gamma densitometer) and known phase densities.
+
+---
+
+## Two-Phase Viscosity Correlations
+
+Several correlations exist for estimating the effective viscosity of a gas–liquid mixture, used when applying single-phase pressure-drop equations to two-phase flows. All return a mixture viscosity in Pa·s.
+
+| Function | Required inputs | Notes |
+|----------|----------------|-------|
+| `Beattie_Whalley(x, mul, mug, rhol, rhog)` | `mul, mug, rhol, rhog` | Widely used in nuclear engineering |
+| `McAdams(x, mul, mug)` | `mul, mug` | Harmonic-mean quality weighting |
+| `Cicchitti(x, mul, mug)` | `mul, mug` | Linear quality weighting |
+| `Lin_Kwok(x, mul, mug)` | `mul, mug` | Modified harmonic mean |
+| `Fourar_Bories(x, mul, mug, rhol, rhog)` | `mul, mug, rhol, rhog` | Based on superficial velocities |
+| `Duckler(x, mul, mug, rhol, rhog)` | `mul, mug, rhol, rhog` | No-slip mixture viscosity |
+
+The unified dispatcher `gas_liquid_viscosity(x, mul, mug, rhol, rhog, Method)` and its companion `gas_liquid_viscosity_methods(rhol, rhog)` provide consistent access to these models.
+
+---
+
+## Choosing a Correlation
+
+<Tip>
+For a quick engineering estimate without detailed phase-property data, start with `homogeneous`. For higher accuracy in typical process pipe sizes, try `Rouhani_1` or `Zivi`. In microchannel or refrigerant systems, prefer `Kawahara` or `Xu_Fang_voidage`. When in doubt, compare several methods using `liquid_gas_voidage_methods` and inspect the spread.
+</Tip>

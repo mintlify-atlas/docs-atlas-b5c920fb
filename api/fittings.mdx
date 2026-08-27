@@ -1,0 +1,391 @@
+---
+title: "Pipe Fittings Loss Coefficients — fluids.fittings"
+sidebarTitle: "Fittings"
+description: "K-factor reference for pipe fittings — entrances, exits, bends, contractions, diffusers, Crane valves, Kv/Cv, and Hooper 2K / Darby 3K Re-based methods."
+---
+
+The `fluids.fittings` module provides dimensionless loss coefficients (K-factors) for every common pipe fitting type. Each function returns K, the number of velocity heads lost, defined so that the pressure drop is ΔP = K × ½ρV². The module covers flow entrances and exits, rounded and miter bends, abrupt and conical contractions and diffusers, and an extensive set of valve types using Crane TP-410 formulas. Additionally, the 2K (Hooper) and 3K (Darby) Reynolds-number-dependent methods are included for more accurate predictions at low Reynolds numbers.
+
+## Loss Coefficient Basis
+
+All fittings functions return the dimensionless K loss coefficient. Pressure drop is then calculated from:
+
+$$\Delta P = K \cdot \frac{1}{2}\rho V^2$$
+
+where V is the mean velocity in the reference pipe. When fitting geometry changes the pipe diameter, K must be converted to a consistent reference diameter before summing contributions.
+
+### `change_K_basis` — convert K between pipe diameters
+
+```python
+change_K_basis(K1, D1, D2) -> float
+```
+
+<ParamField path="K1" type="float" required>
+  Loss coefficient referenced to pipe diameter `D1`, dimensionless.
+</ParamField>
+
+<ParamField path="D1" type="float" required>
+  Pipe inner diameter for which `K1` was originally calculated, in metres.
+</ParamField>
+
+<ParamField path="D2" type="float" required>
+  Target pipe inner diameter to re-reference the loss coefficient to, in metres.
+</ParamField>
+
+The conversion follows `K2 = K1 × (D2/D1)⁴`, derived from the equality of pressure drop expressed in both pipe references.
+
+```python
+from fluids.fittings import change_K_basis
+
+K1 = 32.69   # K referenced to 10 mm pipe
+K2 = change_K_basis(K1=K1, D1=0.01, D2=0.02)
+print(f'K re-referenced to 20 mm pipe: {K2:.3f}')  # ~523
+```
+
+---
+
+## Entrances and Exits
+
+Entrance loss coefficients capture the irreversibility as fluid accelerates from a reservoir into a pipe. Exit losses capture the kinetic energy dissipated as fluid decelerates back to a reservoir.
+
+```python
+entrance_sharp(method='Rennels') -> float
+entrance_rounded(Di, rc, method='Rennels') -> float
+entrance_angled(angle, method='Idelchik') -> float
+entrance_beveled(Di, l, angle, method='Rennels') -> float
+entrance_distance(Di, t=None, l=None, method='Rennels') -> float
+exit_normal() -> float
+```
+
+| Function | Description | Typical K |
+|---|---|---|
+| `entrance_sharp()` | Flush, sharp-edged pipe entrance | 0.57 (Rennels), 0.50 (others) |
+| `entrance_rounded(Di, rc)` | Rounded bell-mouth entrance | 0.04 – 0.5 depending on radius |
+| `entrance_angled(angle)` | Pipe entering a reservoir at an angle | varies with angle |
+| `entrance_beveled(Di, l, angle)` | Beveled-edge entrance | lower than sharp |
+| `entrance_distance(Di, t, l)` | Re-entrant (protruding pipe) entrance | 0.5 – 1.0+ |
+| `exit_normal()` | Normal pipe exit into a reservoir | 1.0 (always) |
+
+```python
+from fluids.fittings import (
+    entrance_sharp, entrance_rounded, entrance_angled,
+    entrance_beveled, exit_normal,
+)
+
+K_sharp   = entrance_sharp()                          # 0.57
+K_rounded = entrance_rounded(Di=0.05, rc=0.01)       # varies with rc/Di
+K_angled  = entrance_angled(angle=30)                 # Idelchik method
+K_bevel   = entrance_beveled(Di=0.05, l=0.005, angle=45)
+K_exit    = exit_normal()                             # 1.0
+
+print(f'Sharp entrance K  = {K_sharp:.3f}')
+print(f'Rounded entrance K= {K_rounded:.3f}')
+print(f'Angled entrance K = {K_angled:.3f}')
+print(f'Beveled entrance K= {K_bevel:.3f}')
+print(f'Normal exit K     = {K_exit:.3f}')
+```
+
+<Note>
+  `exit_normal()` always returns 1.0 — the entire kinetic energy is lost when flow discharges into a large reservoir. This value is independent of pipe size or Reynolds number.
+</Note>
+
+---
+
+## Bends
+
+Bend losses depend on bend angle, radius of curvature, Reynolds number, and pipe roughness. Both smooth-radius and mitered configurations are supported.
+
+### Rounded bends — `bend_rounded`
+
+```python
+bend_rounded(
+    Di, angle, fd=None, rc=None, bend_diameters=None,
+    Re=None, roughness=0.0, L_unimpeded=None,
+    method='Rennels'
+) -> float
+```
+
+Either `rc` (radius of curvature in metres) or `bend_diameters` (radius as a multiple of Di) must be provided. When using the `'Rennels'` method, either `fd` or `Re` must be supplied so the friction factor can be calculated internally.
+
+Available methods: `'Rennels'`, `'Miller'`, `'Crane'`, `'Crane standard'`, `'Ito'`, `'Swamee'`.
+
+### Miter bends — `bend_miter`
+
+```python
+bend_miter(
+    angle, Di=None, Re=None, roughness=0.0,
+    L_unimpeded=None, method='Rennels'
+) -> float
+```
+
+The `'Rennels'` formula `K = 0.42 sin(α/2) + 2.56 sin³(α/2)` requires only the bend angle. The `'Crane'` and `'Miller'` methods additionally require `Di` and `Re`.
+
+Available methods: `'Rennels'`, `'Miller'`, `'Crane'`, `'Blevins'`.
+
+### Coil fittings
+
+```python
+helix(Di, rs, pitch, N, fd) -> float
+spiral(Di, rmax, rmin, pitch, fd) -> float
+```
+
+`helix` calculates the total K for a helical coil with `N` turns of radius `rs` and coil pitch `pitch`. `spiral` handles flat Archimedean spirals from outer radius `rmax` to inner radius `rmin`.
+
+```python
+from fluids import bend_rounded, bend_miter, friction_factor
+
+Di = 0.0525   # m — 2-inch schedule 40 pipe
+Re = 1e5
+fd = friction_factor(Re=Re, eD=4.6e-5/Di)
+
+# 90° long-radius elbow (rc = 1.5 × Di)
+K_90 = bend_rounded(Di=Di, angle=90, fd=fd, rc=1.5*Di)
+
+# 45° single-cut miter
+K_45m = bend_miter(angle=45)
+
+# 180° return bend (rc = 3 × Di)
+K_180 = bend_rounded(Di=Di, angle=180, fd=fd, bend_diameters=3)
+
+print(f'90° rounded bend  K = {K_90:.4f}')
+print(f'45° miter bend    K = {K_45m:.4f}')
+print(f'180° return bend  K = {K_180:.4f}')
+```
+
+---
+
+## Contractions and Diffusers
+
+Area changes introduce loss coefficients that depend on the diameter ratio β = D₂/D₁ and, for gradual transitions, the included cone half-angle.
+
+### Contractions
+
+```python
+contraction_sharp(Di1, Di2, fd=None, Re=None, roughness=0.0, method='Rennels') -> float
+contraction_round(Di1, Di2, rc, method='Rennels') -> float
+contraction_conical(Di1, Di2, fd=None, l=None, angle=None, method='Rennels') -> float
+contraction_beveled(Di1, Di2, l, angle) -> float
+```
+
+`Di1` is the upstream (larger) diameter; `Di2` is the downstream (smaller) diameter, both in metres. For `contraction_conical` supply either the cone length `l` or the half-angle `angle` (degrees) — not both.
+
+Available methods for `contraction_sharp`: `'Rennels'`, `'Hooper'`, `'Crane'`.
+Available methods for `contraction_round`: `'Rennels'`, `'Miller'`, `'Idelchik'`.
+Available methods for `contraction_conical`: `'Rennels'`, `'Crane'`, `'Miller'`, `'Swamee'`, `'Idelchik'`, `'Hooper'`.
+
+### Diffusers (expansions)
+
+```python
+diffuser_sharp(Di1, Di2, Re=None, fd=None, roughness=0.0, method='Rennels') -> float
+diffuser_conical(Di1, Di2, l=None, angle=None, fd=None, Re=None, roughness=0.0, method='Rennels') -> float
+diffuser_conical_staged(Di1, Di2, DEs, ls, fd=None, method='Rennels') -> float
+diffuser_curved(Di1, Di2, l) -> float
+diffuser_pipe_reducer(Di1, Di2, l, fd1, fd2=None) -> float
+```
+
+`Di1` is the upstream (smaller) diameter; `Di2` is the downstream (larger) diameter. For `diffuser_conical` supply either `l` (diffuser length) or `angle` (total included angle in degrees). `diffuser_conical_staged` handles multi-stage diffusers with intermediate diameters `DEs` and section lengths `ls`.
+
+```python
+from fluids.fittings import (
+    contraction_sharp, contraction_conical,
+    diffuser_sharp, diffuser_conical,
+)
+
+Di1, Di2 = 0.1, 0.05   # 100 mm -> 50 mm contraction
+
+K_con_sharp    = contraction_sharp(Di1=Di1, Di2=Di2)
+K_con_conical  = contraction_conical(Di1=Di1, Di2=Di2, angle=30)
+K_diff_sharp   = diffuser_sharp(Di1=Di2, Di2=Di1)       # reverse: 50->100
+K_diff_conical = diffuser_conical(Di1=Di2, Di2=Di1, angle=7)  # gentle taper
+
+print(f'Sharp contraction K     = {K_con_sharp:.4f}')
+print(f'Conical contraction K   = {K_con_conical:.4f}  (30° cone)')
+print(f'Sharp diffuser K        = {K_diff_sharp:.4f}')
+print(f'Conical diffuser K      = {K_diff_conical:.4f}  (7° cone)')
+```
+
+<Tip>
+  Gradual conical diffusers with half-angles below 7° dramatically reduce expansion losses. Very wide diffusers (angles &gt; 45°) behave similarly to a sudden expansion.
+</Tip>
+
+---
+
+## Valves — Crane TP-410 Methods
+
+The Crane TP-410 handbook defines K-factor formulas in terms of the fully-turbulent friction factor `ft_Crane(D)` for each valve type. When `fd` is not supplied, the functions compute it internally from the pipe diameter.
+
+### Gate valve
+
+```python
+K_gate_valve_Crane(D1, D2, angle, fd=None) -> float
+```
+
+`D1`, `D2` are the upstream and downstream pipe inner diameters (m). `angle` is the valve seat angle (degrees); 0° is a fully-open gate valve (β = 1).
+
+### Globe and angle valves
+
+```python
+K_globe_valve_Crane(D1, D2, fd=None) -> float
+K_angle_valve_Crane(D1, D2, fd=None, style=0) -> float
+```
+
+`style=0` is the standard angle valve; `style=1` is the Y-type. Globe valves have substantially higher K than gate valves.
+
+### Ball valve
+
+```python
+K_ball_valve_Crane(D1, D2, angle, fd=None) -> float
+```
+
+`angle` is the ball rotation angle from fully open (0°). At 0° the loss is small; near 90° it approaches a shut valve.
+
+### Check valves
+
+```python
+K_swing_check_valve_Crane(D=None, fd=None, angled=True) -> float
+K_lift_check_valve_Crane(D1, D2, fd=None, angled=True) -> float
+K_tilting_disk_check_valve_Crane(D, angle, fd=None) -> float
+```
+
+`angled=True` uses the angled-seat variant (lower K); `angled=False` uses the straight-seat variant.
+
+### Diaphragm and foot valves
+
+```python
+K_diaphragm_valve_Crane(D=None, fd=None, style=0) -> float
+K_foot_valve_Crane(D=None, fd=None, style=0) -> float
+```
+
+`style` selects the valve subtype according to the Crane tables (0 = standard).
+
+```python
+from fluids.fittings import (
+    K_gate_valve_Crane, K_globe_valve_Crane,
+    K_ball_valve_Crane, K_swing_check_valve_Crane,
+)
+from fluids import friction_factor
+
+Di = 0.0525   # 2-inch schedule 40
+fd = friction_factor(Re=1e5, eD=4.6e-5/Di)
+
+K_gate   = K_gate_valve_Crane(D1=Di, D2=Di, angle=0, fd=fd)
+K_globe  = K_globe_valve_Crane(D1=Di, D2=Di, fd=fd)
+K_ball_o = K_ball_valve_Crane(D1=Di, D2=Di, angle=0, fd=fd)    # fully open
+K_check  = K_swing_check_valve_Crane(D=Di, fd=fd, angled=True)
+
+print(f'Gate valve (open) K    = {K_gate:.4f}')
+print(f'Globe valve K          = {K_globe:.4f}')
+print(f'Ball valve (open) K    = {K_ball_o:.4f}')
+print(f'Swing check valve K    = {K_check:.4f}')
+```
+
+<Warning>
+  All `K_*_Crane` functions use `ft_Crane(D)`, which is the fully-turbulent Crane friction factor for commercial steel, not the actual operating friction factor. Do not substitute a friction factor from a different method — it will give incorrect results compared to the Crane tables.
+</Warning>
+
+---
+
+## Kv/Cv Flow Coefficient Conversions
+
+These functions convert between the IEC metric Kv coefficient (m³/hr at 1 bar ΔP), the imperial Cv coefficient (US gal/min at 1 psi ΔP), and the dimensionless K loss coefficient.
+
+```python
+Kv_to_Cv(Kv) -> float          # Kv [m³/hr] → Cv [gal/min]
+Cv_to_Kv(Cv) -> float          # Cv [gal/min] → Kv [m³/hr]
+Kv_to_K(Kv, D) -> float        # Kv + pipe diameter → K
+K_to_Kv(K, D) -> float         # K + pipe diameter → Kv
+K_to_Cv(K, D) -> float         # K + pipe diameter → Cv [gal/min]
+Cv_to_K(Cv, D) -> float        # Cv + pipe diameter → K
+```
+
+```python
+from fluids.fittings import Kv_to_Cv, Cv_to_Kv, Kv_to_K, K_to_Kv
+
+Kv = 10.0      # m³/hr at 1 bar drop
+Cv = Kv_to_Cv(Kv)
+print(f'Kv={Kv} m³/hr  →  Cv={Cv:.4f} gal/min')
+
+# Convert Kv to dimensionless K for a 50 mm valve
+K  = Kv_to_K(Kv=Kv, D=0.05)
+print(f'Kv={Kv}  D=0.05 m  →  K={K:.4f}')
+
+# Round-trip: K back to Kv
+Kv2 = K_to_Kv(K=K, D=0.05)
+print(f'K={K:.4f}  D=0.05 m  →  Kv={Kv2:.4f}')
+```
+
+---
+
+## 3K Method — `Darby3K`
+
+The Darby 3K method provides Reynolds-number-dependent K values that account for the transition between laminar (K ~ 1/Re) and fully-turbulent (K ~ constant) behaviour. It is more accurate than fixed K-values for low Re conditions.
+
+```python
+Darby3K(
+    NPS=None, Re=None, name=None,
+    K1=None, Ki=None, Kd=None, Di=None
+) -> float
+```
+
+$$K_f = \frac{K_1}{Re} + K_i\left(1 + \frac{K_d}{D_{NPS}^{0.3}}\right)$$
+
+`NPS` is nominal pipe size in inches. Alternatively supply `Di` in metres and the function will interpolate NPS from schedule 40 dimensions. Either `name` (a string key from the built-in database) or all three of `K1`, `Ki`, `Kd` must be provided.
+
+```python
+from fluids.fittings import Darby3K
+
+# 90° standard elbow, 2-inch pipe, Re=10 000
+K = Darby3K(
+    NPS=2.0, Re=10000,
+    name='Elbow, 90°, Standard (R/D = 1), Screwed',
+)
+print(f'3K K = {K:.4f}')
+
+# Using explicit constants
+K_manual = Darby3K(NPS=12., Re=10000, K1=950, Ki=0.25, Kd=4)
+print(f'3K manual K = {K_manual:.4f}')
+```
+
+---
+
+## 2K Method — `Hooper2K`
+
+The Hooper 2K method is an earlier Reynolds-number-dependent correlation. It uses actual inside pipe diameter in inches (not NPS), making it straightforward to apply when Di is already known.
+
+```python
+Hooper2K(Di, Re, name=None, K1=None, Kinfty=None) -> float
+```
+
+$$K = \frac{K_1}{Re} + K_\infty\left(1 + \frac{1\text{ inch}}{D_{in}}\right)$$
+
+`Di` must be supplied in inches. Either `name` (string key from the Hooper database) or both `K1` and `Kinfty` must be provided.
+
+```python
+from fluids.fittings import Hooper2K
+
+# Globe valve, 2-inch pipe (Di in inches), Re=10 000
+K_globe = Hooper2K(Di=2.0, Re=10000, name='Valve, Globe, Standard')
+print(f'2K Globe valve K = {K_globe:.4f}')  # ~6.15
+
+# Gate valve with explicit constants
+K_gate = Hooper2K(Di=2.0, Re=10000, K1=300, Kinfty=0.1)
+print(f'2K Gate valve K  = {K_gate:.4f}')
+```
+
+<Accordion title="Hooper 2K fitting name examples">
+
+| Category | Name string |
+|---|---|
+| Gate valve | `'Valve, Gate, Full line size, Beta = 1'` |
+| Globe valve (standard) | `'Valve, Globe, Standard'` |
+| Globe valve (angle/Y-type) | `'Valve, Globe, Angle or Y-type'` |
+| Ball valve (reduced trim) | `'Valve, Ball, Reduced trim, Beta = 0.9'` |
+| Butterfly valve | `'Valve, Butterfly,'` |
+| Swing check valve | `'Valve, Check, Swing'` |
+| Lift check valve | `'Valve, Check, Lift'` |
+| Tilting disk check | `'Valve, Check, Tilting-disc'` |
+| 90° elbow (standard, screwed) | `'Elbow, 90°, Standard (R/D = 1), Screwed'` |
+| 90° elbow (long radius) | `'Elbow, 90°, Long-radius (R/D = 1.5), All types'` |
+| Tee run (screwed) | `'Tee, Run, Screwed'` |
+
+</Accordion>

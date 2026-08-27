@@ -1,0 +1,304 @@
+---
+title: "Standard Pipe Dimensions and Schedules — fluids.piping"
+sidebarTitle: "Piping"
+description: "Look up ANSI/ASME pipe dimensions by NPS, OD, or ID for any schedule. Covers wire gauge-to-thickness conversions and API RP 14E erosional velocity limits."
+---
+
+The `fluids.piping` module provides fast look-ups of standard pipe dimensions from the ANSI/ASME B36.10M (wrought steel) and B36.19M (stainless steel) specifications, plus a wide range of plastic and specialty pipe standards. Given any one of nominal pipe size, outer diameter, or inner diameter, the module returns the complete dimensional set — NPS, inner diameter, outer diameter, and wall thickness — all in SI units (metres). The module also converts between wire/tube gauge numbers and wall thickness, and calculates the API RP 14E erosional velocity limit for multiphase flow.
+
+## Pipe Lookup — `nearest_pipe`
+
+`nearest_pipe` is the primary interface for pipe dimension look-ups. It finds the nearest standard pipe to a given specification and returns all four dimensions.
+
+```python
+nearest_pipe(Do=None, Di=None, NPS=None, schedule='40') -> tuple[float, float, float, float]
+```
+
+### Parameters
+
+<ParamField path="Do" type="float" optional>
+  Desired pipe outer diameter in metres. The function returns the pipe whose outer diameter is greater than or equal to the requested value.
+</ParamField>
+
+<ParamField path="Di" type="float" optional>
+  Desired pipe inner diameter in metres. The function returns the pipe whose inner diameter is greater than or equal to the requested value.
+</ParamField>
+
+<ParamField path="NPS" type="float" optional>
+  Nominal pipe size in inches. Must be an exact NPS value in the selected schedule (e.g. 0.5, 0.75, 1, 1.25, 1.5, 2, …, 36).
+</ParamField>
+
+<ParamField path="schedule" type="str" default="'40'">
+  Pipe schedule string. See the full list of supported schedules below. Defaults to Schedule 40.
+</ParamField>
+
+### Returns
+
+A tuple `(NPS, Di, Do, t)` where:
+
+- `NPS` — nominal pipe size in inches (float)
+- `Di` — inner diameter in metres (float)
+- `Do` — outer diameter in metres (float)
+- `t` — wall thickness in metres (float)
+
+### Examples
+
+```python
+from fluids import nearest_pipe
+
+# Look up by nominal pipe size
+NPS, Di, Do, t = nearest_pipe(NPS=4, schedule='40')
+print(f'NPS={NPS}, Di={Di:.4f} m, Do={Do:.4f} m, t={t:.4f} m')
+
+# Look up by desired inner diameter — returns smallest pipe that fits the bore
+NPS, Di, Do, t = nearest_pipe(Di=0.10)
+print(f'Nearest pipe to Di=100 mm: NPS={NPS}, Di={Di*1000:.1f} mm')
+
+# Look up by outer diameter
+NPS, Di, Do, t = nearest_pipe(Do=0.114)
+print(f'Nearest pipe to Do=114 mm: NPS={NPS}')
+
+# Schedule 80 for higher pressure
+NPS, Di, Do, t = nearest_pipe(NPS=2, schedule='80')
+print(f'2-inch SCH 80: Di={Di*1000:.2f} mm, t={t*1000:.2f} mm')
+
+# Stainless steel schedule 10S
+NPS, Di, Do, t = nearest_pipe(NPS=6, schedule='10S')
+print(f'6-inch 10S: Di={Di*1000:.2f} mm, Do={Do*1000:.2f} mm')
+```
+
+<Note>
+  All returned dimensions are in SI units (metres), regardless of the schedule type. Internally the data is stored in millimetres and converted on output.
+</Note>
+
+---
+
+## Available Schedules
+
+`nearest_pipe` supports an extensive range of pipe schedules covering carbon steel, stainless steel, and plastic piping systems.
+
+<Tabs>
+  <Tab title="Carbon Steel (ASME B36.10M)">
+    Standard numeric schedules for welded and seamless wrought steel pipe:
+
+    | Schedule | Description |
+    |---|---|
+    | `'5'` | Schedule 5 — thin wall, large diameters |
+    | `'10'` | Schedule 10 |
+    | `'20'` | Schedule 20 |
+    | `'30'` | Schedule 30 |
+    | `'40'` | Schedule 40 — most common default |
+    | `'60'` | Schedule 60 |
+    | `'80'` | Schedule 80 (Extra Strong) |
+    | `'100'` | Schedule 100 |
+    | `'120'` | Schedule 120 |
+    | `'140'` | Schedule 140 |
+    | `'160'` | Schedule 160 — very heavy wall |
+    | `'STD'` | Standard weight |
+    | `'XS'` | Extra Strong |
+    | `'XXS'` | Double Extra Strong |
+  </Tab>
+  <Tab title="Stainless Steel (ASME B36.19M)">
+    | Schedule | Description |
+    |---|---|
+    | `'5S'` | Schedule 5S stainless |
+    | `'10S'` | Schedule 10S stainless |
+    | `'40S'` | Schedule 40S stainless |
+    | `'80S'` | Schedule 80S stainless |
+  </Tab>
+  <Tab title="Plastic Pipe">
+    | Schedule | Standard | Material |
+    |---|---|---|
+    | `'40D1527'` | ASTM D1527 | ABS Schedule 40 |
+    | `'80D1527'` | ASTM D1527 | ABS Schedule 80 |
+    | `'ABSD2680'` | ASTM D2680 | ABS sewer pipe |
+    | `'PVCD2680'` | ASTM D2680 | PVC sewer pipe |
+    | `'DR25C900'` | AWWA C900 | PVC DR 25 |
+    | `'DR18C900'` | AWWA C900 | PVC DR 18 |
+    | `'DR14C900'` | AWWA C900 | PVC DR 14 |
+    | `'40D1785'` | ASTM D1785 | PVC Schedule 40 |
+    | `'80D1785'` | ASTM D1785 | PVC Schedule 80 |
+    | `'120D1785'` | ASTM D1785 | PVC Schedule 120 |
+  </Tab>
+  <Tab title="Other Standards">
+    | Schedule | Standard | Description |
+    |---|---|---|
+    | `'BS1387LIGHT'` | BS 1387 | Light steel tube |
+    | `'BS1387MEDIUM'` | BS 1387 | Medium steel tube |
+    | `'BS1387HEAVY'` | BS 1387 | Heavy steel tube |
+    | `'IPSDR21'` | — | IPS DR 21 |
+    | `'IPSDR26'` | — | IPS DR 26 |
+    | `'IPSDR325'` | — | IPS DR 32.5 |
+    | `'IPSDR41'` | — | IPS DR 41 |
+    | `'S40F441IPS'` | ASTM F441 | CPVC Schedule 40 IPS |
+    | `'S80F441IPS'` | ASTM F441 | CPVC Schedule 80 IPS |
+  </Tab>
+</Tabs>
+
+---
+
+## Lower-Level Lookup Functions
+
+These functions perform the raw look-up within a pre-selected schedule's dimension arrays. They are used internally by `nearest_pipe` but can also be called directly when working with custom pipe tables.
+
+```python
+NPS_lookup(NPS, NPSes, Dis, Dos, ts) -> tuple[float, float, float, float]
+Di_lookup(Di, NPSes, Dis, Dos, ts) -> tuple[float, float, float, float]
+Do_lookup(Do, NPSes, Dis, Dos, ts) -> tuple[float, float, float, float]
+```
+
+All three functions return the same `(NPS, Di, Do, t)` tuple but take the raw schedule arrays as arguments. `Di_lookup` and `Do_lookup` return the first pipe in the sorted array whose dimension is ≥ the requested value; `NPS_lookup` requires an exact NPS match.
+
+```python
+from fluids.piping import NPS_lookup, Di_lookup
+from fluids.piping import NPS40, S40i, S40o, S40t
+import fluids.piping as fp
+
+# Convert mm arrays to metres for comparison (data is stored in mm)
+Dis_m = [d*1e-3 for d in S40i]
+Dos_m = [d*1e-3 for d in S40o]
+ts_m  = [t*1e-3 for t in S40t]
+
+# Exact NPS lookup
+result = NPS_lookup(NPS=6.0, NPSes=NPS40, Dis=Dis_m, Dos=Dos_m, ts=ts_m)
+print(f'NPS 6 SCH 40: Di={result[1]*1000:.2f} mm, Do={result[2]*1000:.2f} mm')
+```
+
+<Info>
+  The raw schedule arrays (`NPS40`, `S40i`, `S40o`, `S40t`, etc.) store NPS in inches and all diameters and thicknesses in millimetres. `nearest_pipe` handles the unit conversion to metres automatically.
+</Info>
+
+---
+
+## Wire and Tube Gauge Conversions
+
+Tubing and heat-exchanger tubes are often specified by gauge number rather than direct wall thickness. `fluids.piping` supports six gauge schedules for bidirectional conversion.
+
+### Gauge to thickness — `gauge_from_t`
+
+```python
+gauge_from_t(t, SI=True, schedule='BWG') -> float
+```
+
+<ParamField path="t" type="float" required>
+  Wall thickness. In metres when `SI=True`; in inches when `SI=False`.
+</ParamField>
+
+<ParamField path="SI" type="bool" default="True">
+  If `True`, `t` is interpreted as metres and the result is in SI form. If `False`, `t` is in inches.
+</ParamField>
+
+<ParamField path="schedule" type="str" default="'BWG'">
+  Wire gauge schedule name. One of `'BWG'`, `'AWG'`, `'SWG'`, `'MWG'`, `'BSWG'`, or `'SSWG'`.
+</ParamField>
+
+### Thickness to gauge — `t_from_gauge`
+
+```python
+t_from_gauge(gauge, SI=True, schedule='BWG') -> float
+```
+
+<ParamField path="gauge" type="float" required>
+  Wire gauge number. Must be an exact value in the selected schedule's table.
+</ParamField>
+
+<ParamField path="SI" type="bool" default="True">
+  If `True`, returns thickness in metres. If `False`, returns thickness in inches.
+</ParamField>
+
+<ParamField path="schedule" type="str" default="'BWG'">
+  Wire gauge schedule name. One of `'BWG'`, `'AWG'`, `'SWG'`, `'MWG'`, `'BSWG'`, or `'SSWG'`.
+</ParamField>
+
+### Supported gauge schedules
+
+| Code | Full name | Range | Common use |
+|---|---|---|---|
+| `'BWG'` | Birmingham Wire Gauge | 0.2 – 36 | Tubing, heat exchangers |
+| `'AWG'` | American Wire Gauge | 0.167 – 51 | Electrical wire |
+| `'SWG'` | Steel Wire Gauge (Washburn & Moen) | 0.143 – 51 | Wire rope, springs |
+| `'MWG'` | Music Wire Gauge (Piano Wire) | 0.167 – 46 | Piano wire, springs |
+| `'BSWG'` | British Standard Wire Gauge (IWG) | 0.143 – 51 | UK/European wire |
+| `'SSWG'` | Stub's Steel Wire Gauge | 1 – 80 | Drill rod, reamers |
+
+```python
+from fluids.piping import gauge_from_t, t_from_gauge
+
+# BWG: convert 0.083-inch heat exchanger tubing wall to gauge
+t_m = 0.083 * 0.0254   # convert inch to metres
+gauge = gauge_from_t(t_m, SI=True, schedule='BWG')
+print(f'0.083 inch wall = BWG {gauge}')
+
+# Reverse: what thickness is BWG 14?
+t_bwg14 = t_from_gauge(14, SI=True, schedule='BWG')
+print(f'BWG 14 = {t_bwg14*1000:.3f} mm  ({t_bwg14/0.0254:.4f} inch)')
+
+# AWG 12 copper wire thickness
+t_awg12 = t_from_gauge(12, SI=True, schedule='AWG')
+print(f'AWG 12 diameter = {t_awg12*1000:.3f} mm')
+
+# SWG for a spring wire
+t_swg20 = t_from_gauge(20, SI=True, schedule='SWG')
+print(f'SWG 20 = {t_swg20*1000:.3f} mm')
+```
+
+<Note>
+  `gauge_from_t` uses a 10% tolerance rule: if the given thickness is within 10% of the gap between adjacent gauge steps from the next-smaller gauge, the smaller gauge is returned. In rare cases this means the returned gauge has a tabulated thickness slightly below the input.
+</Note>
+
+---
+
+## Erosional Velocity — `erosional_velocity`
+
+The API RP 14E recommended practice defines an empirical upper limit on flow velocity to prevent pipe wall erosion in multiphase (gas-liquid) flow systems. Exceeding this velocity causes accelerated metal loss, particularly at bends and fittings.
+
+```python
+erosional_velocity(rho, C) -> float
+```
+
+$$V_e = \frac{C}{\sqrt{\rho_m}}$$
+
+<ParamField path="rho" type="float" required>
+  Bulk mass density of the flowing mixture (gas + liquid combined) in kg/m³.
+</ParamField>
+
+<ParamField path="C" type="float" required>
+  Empirical erosional velocity factor in √(lb/(ft·s²)). Must be specified; there is no default. See the table below for guidance.
+</ParamField>
+
+### Returns
+
+`V` — float — Maximum allowable erosional velocity in m/s.
+
+### Recommended C factors
+
+| Service condition | C value |
+|---|---|
+| Corrosive fluids, continuous service | 100 |
+| Corrosive fluids, intermittent service | 125 |
+| Non-corrosive fluids, continuous service | 150 – 200 |
+| Non-corrosive fluids, intermittent service | 250 |
+| Corrosive + inhibitor or corrosion-resistant alloy, continuous | 150 – 200 |
+| Corrosive + inhibitor or corrosion-resistant alloy, intermittent | 250 |
+| Solids present | Determine by specific study |
+
+```python
+from fluids.piping import erosional_velocity
+
+# Dense gas-liquid mixture at 50 kg/m³ — continuous corrosive service (C=100)
+rho_mix = 50.0
+V_max = erosional_velocity(rho=rho_mix, C=100)
+print(f'Erosional velocity limit: {V_max:.2f} m/s')
+
+# Lean gas at 5 kg/m³ — non-corrosive, continuous (C=150)
+V_max_lean = erosional_velocity(rho=5.0, C=150)
+print(f'Lean gas erosional limit: {V_max_lean:.2f} m/s')
+
+# Water at 1000 kg/m³ — non-corrosive liquid (C=150)
+V_max_water = erosional_velocity(rho=1000.0, C=150)
+print(f'Water erosional limit: {V_max_water:.2f} m/s')
+```
+
+<Warning>
+  The API RP 14E formula is empirical and conservative. It was developed for gas-liquid mixtures in offshore production piping. For pure liquid service, erosion is controlled by different mechanisms (cavitation, impingement at bends) and the formula should not be applied without engineering judgement.
+</Warning>

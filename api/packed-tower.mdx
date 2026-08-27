@@ -1,0 +1,437 @@
+---
+title: "Packed Tower Flooding and Pressure Drop — fluids.packed_tower"
+sidebarTitle: "Packed Tower"
+description: "Reference for packed column hydraulics in fluids.packed_tower — flooding velocity, HETP, liquid holdup, and pressure drop for structured and random packings."
+---
+
+Packed towers are vertical vessels filled with structured or random packing material and are the workhorses of gas–liquid mass transfer operations including distillation, absorption, and stripping. The `fluids.packed_tower` module provides correlations for the two most critical design parameters: the **pressure drop** through the irrigated packing (which governs energy cost and column stability) and the **flooding velocity** (which sets the maximum throughput). The module also covers demister pads — mesh-type mist eliminators used to remove entrained droplets from gas streams — with both dry and wet pressure drop models and a droplet separation efficiency correlation.
+
+---
+
+## Packed Column Pressure Drop
+
+### Robbins Correlation
+
+A widely used industry correlation for pressure drop through packed columns. Uses a packing factor `Fpd` (tabulated per packing type, in units of 1/ft) and mass flux rates for gas and liquid. It is based on the example in Perry's Chemical Engineers' Handbook.
+
+```python
+def Robbins(
+    L: float,
+    G: float,
+    rhol: float,
+    rhog: float,
+    mul: float,
+    H: float = 1.0,
+    Fpd: float = 24.0,
+) -> float: ...
+```
+
+<ParamField path="L" type="float" required>
+  Specific liquid mass flow rate [kg/s/m²].
+</ParamField>
+
+<ParamField path="G" type="float" required>
+  Specific gas mass flow rate [kg/s/m²].
+</ParamField>
+
+<ParamField path="rhol" type="float" required>
+  Density of liquid [kg/m³].
+</ParamField>
+
+<ParamField path="rhog" type="float" required>
+  Density of gas [kg/m³].
+</ParamField>
+
+<ParamField path="mul" type="float" required>
+  Viscosity of liquid [Pa·s].
+</ParamField>
+
+<ParamField path="H" type="float" default="1.0">
+  Height of packing [m].
+</ParamField>
+
+<ParamField path="Fpd" type="float" default="24.0">
+  Robbins packing factor, tabulated per packing type [1/ft]. Typical values range from 6 (large structured packing) to 60+ (small random packing).
+</ParamField>
+
+**Returns** `dP` — pressure drop across packing [Pa].
+
+```python
+from fluids.packed_tower import Robbins
+
+dP = Robbins(L=12.2, G=2.03, rhol=1000.0, rhog=1.1853, mul=0.001, H=2.0, Fpd=24.0)
+print(f"Pressure drop: {dP:.2f} Pa")   # 619.66 Pa
+```
+
+---
+
+### Stichlmair Dry Pressure Drop
+
+Calculates pressure drop for a **dry** packed column (no liquid flow) using the Stichlmair (1989) correlation. The model requires three packing-specific constants C1, C2, and C3 regressed from experimental data. This is used by most commercial process simulators.
+
+```python
+def Stichlmair_dry(
+    Vg: float,
+    rhog: float,
+    mug: float,
+    voidage: float,
+    specific_area: float,
+    C1: float,
+    C2: float,
+    C3: float,
+    H: float = 1.0,
+) -> float: ...
+```
+
+<ParamField path="Vg" type="float" required>
+  Superficial gas velocity, Q/A [m/s].
+</ParamField>
+
+<ParamField path="rhog" type="float" required>
+  Density of gas [kg/m³].
+</ParamField>
+
+<ParamField path="mug" type="float" required>
+  Viscosity of gas [Pa·s].
+</ParamField>
+
+<ParamField path="voidage" type="float" required>
+  Voidage of bed of packing material, dimensionless. Typical 0.60–0.95 for structured/random packings.
+</ParamField>
+
+<ParamField path="specific_area" type="float" required>
+  Specific area of the packing material [m²/m³]. Typical 100–500 for most packings.
+</ParamField>
+
+<ParamField path="C1" type="float" required>
+  Packing-specific constant (dimensionless).
+</ParamField>
+
+<ParamField path="C2" type="float" required>
+  Packing-specific constant (dimensionless).
+</ParamField>
+
+<ParamField path="C3" type="float" required>
+  Packing-specific constant (dimensionless).
+</ParamField>
+
+<ParamField path="H" type="float" default="1.0">
+  Height of packing [m].
+</ParamField>
+
+**Returns** `dP_dry` — pressure drop across dry packing [Pa].
+
+```python
+from fluids.packed_tower import Stichlmair_dry
+
+dP_dry = Stichlmair_dry(
+    Vg=0.4, rhog=5.0, mug=5e-5,
+    voidage=0.68, specific_area=260.0,
+    C1=32.0, C2=7.0, C3=1.0
+)
+print(f"Dry pressure drop: {dP_dry:.2f} Pa")   # 236.81 Pa
+```
+
+---
+
+### Stichlmair Wet (Irrigated) Pressure Drop
+
+Extends the dry Stichlmair model to **irrigated** columns by calculating liquid holdup `h_T` and its effect on the effective voidage available to the gas. A numerical solver is used internally.
+
+```python
+def Stichlmair_wet(
+    Vg: float,
+    Vl: float,
+    rhog: float,
+    rhol: float,
+    mug: float,
+    voidage: float,
+    specific_area: float,
+    C1: float,
+    C2: float,
+    C3: float,
+    H: float = 1.0,
+) -> float: ...
+```
+
+<ParamField path="Vl" type="float" required>
+  Superficial liquid velocity, Q/A [m/s].
+</ParamField>
+
+<ParamField path="rhol" type="float" required>
+  Density of liquid [kg/m³].
+</ParamField>
+
+All other parameters are shared with `Stichlmair_dry`.
+
+**Returns** `dP` — pressure drop across irrigated packing [Pa].
+
+```python
+from fluids.packed_tower import Stichlmair_wet
+
+dP_wet = Stichlmair_wet(
+    Vg=0.4, Vl=5e-3,
+    rhog=5.0, rhol=1200.0, mug=5e-5,
+    voidage=0.68, specific_area=260.0,
+    C1=32.0, C2=7.0, C3=1.0
+)
+print(f"Wet pressure drop: {dP_wet:.2f} Pa")   # 539.88 Pa
+```
+
+<Note>
+  The wet pressure drop is always higher than the dry because the liquid holdup reduces the voidage available to the gas, increasing gas velocity in the remaining void space.
+</Note>
+
+---
+
+## Flooding Velocity
+
+### Stichlmair Flood
+
+Solves for the gas superficial velocity at which flooding occurs for a given liquid rate. At flooding, liquid holdup becomes unstable and liquid is carried upward rather than flowing down countercurrently. Uses a coupled numerical system derived from the Stichlmair model.
+
+```python
+def Stichlmair_flood(
+    Vl: float,
+    rhog: float,
+    rhol: float,
+    mug: float,
+    voidage: float,
+    specific_area: float,
+    C1: float,
+    C2: float,
+    C3: float,
+    H: float = 1.0,
+) -> float: ...
+```
+
+<ParamField path="Vl" type="float" required>
+  Superficial velocity of liquid, Q/A [m/s].
+</ParamField>
+
+**Returns** `Vg` — superficial gas velocity at flooding [m/s].
+
+```python
+from fluids.packed_tower import Stichlmair_flood
+
+Vg_flood = Stichlmair_flood(
+    Vl=5e-3,
+    rhog=5.0, rhol=1200.0, mug=5e-5,
+    voidage=0.68, specific_area=260.0,
+    C1=32.0, C2=7.0, C3=1.0
+)
+print(f"Flooding velocity: {Vg_flood:.4f} m/s")   # 0.6394 m/s
+```
+
+<Warning>
+  Design practice is to operate at 60–80% of the flooding velocity. Operating too close to flood results in high pressure drop, poor separation, and potential column instability.
+</Warning>
+
+---
+
+## Demister (Mist Eliminator) Functions
+
+Demisters are mesh pads or structured elements placed above the packed bed to knock out entrained liquid droplets before the gas exits. The following functions cover dry pressure drop, wet pressure drop, and droplet separation efficiency.
+
+### Dry Demister Pressure Drop — Setekleiv & Svendsen
+
+Two forms of this correlation are available. The first uses only the authors' own experimental data; the second (`_lit` variant) incorporates additional literature data.
+
+```python
+def dP_demister_dry_Setekleiv_Svendsen(
+    S: float,
+    voidage: float,
+    vs: float,
+    rho: float,
+    mu: float,
+    L: float = 1.0,
+) -> float: ...
+
+def dP_demister_dry_Setekleiv_Svendsen_lit(
+    S: float,
+    voidage: float,
+    vs: float,
+    rho: float,
+    mu: float,
+    L: float = 1.0,
+) -> float: ...
+```
+
+<ParamField path="S" type="float" required>
+  Specific area of the demister [m²/m³]. Typical values 250–1000.
+</ParamField>
+
+<ParamField path="voidage" type="float" required>
+  Voidage of the demister material, typically ~0.98.
+</ParamField>
+
+<ParamField path="vs" type="float" required>
+  Superficial velocity of gas through the demister [m/s].
+</ParamField>
+
+<ParamField path="rho" type="float" required>
+  Gas density [kg/m³].
+</ParamField>
+
+<ParamField path="mu" type="float" required>
+  Gas viscosity [Pa·s].
+</ParamField>
+
+<ParamField path="L" type="float" default="1.0">
+  Thickness of the demister pad [m].
+</ParamField>
+
+**Returns** `dP` — dry pressure drop across the demister [Pa].
+
+```python
+from fluids.packed_tower import (
+    dP_demister_dry_Setekleiv_Svendsen,
+    dP_demister_dry_Setekleiv_Svendsen_lit,
+)
+
+dP_exp = dP_demister_dry_Setekleiv_Svendsen(
+    S=250, voidage=0.983, vs=1.2, rho=10, mu=3e-5, L=1
+)
+dP_lit = dP_demister_dry_Setekleiv_Svendsen_lit(
+    S=250, voidage=0.983, vs=1.2, rho=10, mu=3e-5, L=1.0
+)
+print(f"Experimental-only: {dP_exp:.2f} Pa")   # 320.33 Pa
+print(f"Literature-based:  {dP_lit:.2f} Pa")   # 209.08 Pa
+```
+
+---
+
+### Wet Demister Pressure Drop — El-Dessouky
+
+Calculates the pressure drop when the demister is operating with liquid holdup.
+
+```python
+def dP_demister_wet_ElDessouky(
+    vs: float,
+    voidage: float,
+    d_wire: float,
+    L: float = 1.0,
+) -> float: ...
+```
+
+<ParamField path="vs" type="float" required>
+  Superficial gas velocity [m/s].
+</ParamField>
+
+<ParamField path="voidage" type="float" required>
+  Voidage of the demister material.
+</ParamField>
+
+<ParamField path="d_wire" type="float" required>
+  Diameter of the wire used to construct the mesh pad [m].
+</ParamField>
+
+**Returns** `dP` — wet pressure drop per unit length [Pa].
+
+---
+
+### Demister Separation Efficiency — El-Dessouky
+
+Calculates the fraction of entrained liquid droplets captured by the demister mesh.
+
+```python
+def separation_demister_ElDessouky(
+    vs: float,
+    voidage: float,
+    d_wire: float,
+    d_drop: float,
+) -> float: ...
+```
+
+<ParamField path="d_drop" type="float" required>
+  Diameter of liquid droplets to be separated [m].
+</ParamField>
+
+**Returns** `eta` — separation efficiency (fraction captured) [-].
+
+---
+
+## Demister Geometry Utilities
+
+```python
+def voidage_experimental(
+    m: float,
+    rho: float,
+    D: float,
+    H: float,
+) -> float: ...
+```
+
+Calculates demister voidage from a mass measurement, fluid density, and geometric dimensions. Returns voidage [-].
+
+```python
+def specific_area_mesh(
+    voidage: float,
+    d: float,
+) -> float: ...
+```
+
+Calculates the specific surface area of a mesh demister from voidage and wire diameter. Returns specific area [m²/m³].
+
+```python
+from fluids.packed_tower import specific_area_mesh, voidage_experimental
+
+S = specific_area_mesh(voidage=0.983, d=2e-4)
+print(f"Specific area: {S:.1f} m²/m³")
+```
+
+---
+
+## Worked Example: Absorption Column Hydraulics
+
+This example sizes a natural gas sweetening absorber (CO₂ removal with amine solvent), checking both flooding and pressure drop.
+
+```python
+from fluids.packed_tower import (
+    Stichlmair_dry,
+    Stichlmair_wet,
+    Stichlmair_flood,
+)
+
+# Packing: 50 mm Pall rings (typical Stichlmair constants)
+C1 = 32.0
+C2 = 7.0
+C3 = 1.0
+voidage      = 0.68
+specific_area = 112.0   # m²/m³
+
+# Process conditions
+Vg   = 0.35    # Superficial gas velocity [m/s]
+Vl   = 4e-3    # Superficial liquid velocity [m/s]
+rhog = 40.0    # Dense gas at ~70 bar [kg/m³]
+rhol = 1050.0  # Amine solution [kg/m³]
+mug  = 1.5e-5  # Gas viscosity [Pa·s]
+H    = 10.0    # Packing height [m]
+
+# Flooding velocity at this liquid rate
+Vg_flood = Stichlmair_flood(
+    Vl=Vl, rhog=rhog, rhol=rhol, mug=mug,
+    voidage=voidage, specific_area=specific_area,
+    C1=C1, C2=C2, C3=C3
+)
+print(f"Flooding velocity:  {Vg_flood:.3f} m/s")
+print(f"Operating fraction: {Vg/Vg_flood*100:.1f}% of flood")
+
+# Pressure drop at design rate
+dP_dry = Stichlmair_dry(
+    Vg=Vg, rhog=rhog, mug=mug,
+    voidage=voidage, specific_area=specific_area,
+    C1=C1, C2=C2, C3=C3, H=H
+)
+dP_wet = Stichlmair_wet(
+    Vg=Vg, Vl=Vl, rhog=rhog, rhol=rhol, mug=mug,
+    voidage=voidage, specific_area=specific_area,
+    C1=C1, C2=C2, C3=C3, H=H
+)
+print(f"Dry dP:  {dP_dry:.0f} Pa  ({dP_dry/H:.1f} Pa/m)")
+print(f"Wet dP:  {dP_wet:.0f} Pa  ({dP_wet/H:.1f} Pa/m)")
+```
+
+<Tip>
+  For structured packings (e.g., Sulzer Mellapak, Koch Flexipac), C1, C2, and C3 are available from vendor datasheets and published literature. `specific_area` values range from about 100 m²/m³ for large-capacity packings up to 500 m²/m³ for high-efficiency types.
+</Tip>

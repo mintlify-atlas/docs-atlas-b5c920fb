@@ -1,47 +1,172 @@
 ---
-title: "Quickstart"
-description: "Begin with a guide on the fastest path to a successful outcome"
+title: "Get Started with fluids: First Calculations"
+sidebarTitle: "Quickstart"
+description: "Learn to calculate friction factors, size pipes, compute K-factors for fittings, and find pressure drop through a pipeline using fluids in five minutes."
 ---
 
-Describe how someone begins using your product. What is the first thing they need to do? Are there any prerequisites?
-
-A quickstart should take someone from zero to using your product. They'll get a quick win and a sense of what they can accomplish.
-
-## Prerequisites
-
-Before you begin, you must have:
-
-- Requirement one (for example, Node.js 18+, a free account, an API key)
-- Requirement two (for example, a compatible device, a compatible browser, a compatible operating system)
-
-## Get started
+This guide walks through a complete pipeline pressure-drop calculation from scratch: importing fluids, calculating the Darcy friction factor for turbulent flow, looking up a standard pipe size from the ASME schedule tables, computing a loss coefficient for a rounded bend, and finally combining everything into a pressure-drop figure. All five steps together take less than 20 lines of Python.
 
 <Steps>
-  <Step title="Install">
-    Describe how to install your product or sign up.
+  <Step title="Import fluids">
+    fluids can be imported as a regular module, or you can star-import everything into the current namespace for interactive use.
 
-    ```bash
-    npm install your-package
+    ```python
+    import fluids                 # preferred: explicit, no namespace pollution
+    from fluids import *          # convenient for interactive sessions and scripts
     ```
+
+    Every function is accessible from both the top-level `fluids` namespace **and** the submodule it lives in. For example, `fluids.friction_factor` and `fluids.friction.friction_factor` refer to the same function.
+
+    <Tip>
+      In production code, prefer `import fluids` or named imports like `from fluids import friction_factor`. The star import is convenient at a REPL but can shadow built-ins or collide with names from other libraries.
+    </Tip>
   </Step>
-  <Step title="Configure">
-    Describe any setup or configuration needed before first use.
 
-    ```bash
-    your-cli init
+  <Step title="Calculate the Darcy friction factor">
+    The workhorse of pipe-flow calculations is the Darcy–Weisbach friction factor. fluids exposes `friction_factor(Re, eD, Method, Darcy)`, which defaults to the exact Clamond algorithm and automatically switches to `fd = 64/Re` in the laminar regime (Re < 2040).
+
+    ```python
+    from fluids import friction_factor
+
+    # Turbulent flow in a commercial steel pipe
+    # Re = 100,000 | relative roughness eD = roughness / diameter = 0.0001
+    fd = friction_factor(Re=1e5, eD=1e-4)
+    print(f'Darcy friction factor: {fd:.5f}')
+    # Darcy friction factor: 0.01851
     ```
+
+    The function signature is:
+
+    ```python
+    friction_factor(Re: float, eD: float = 0.0, Method: str | None = "Clamond", Darcy: bool = True) -> float
+    ```
+
+    - `Re` — Reynolds number (dimensionless)
+    - `eD` — relative roughness = absolute roughness ÷ pipe inner diameter (dimensionless)
+    - `Method` — one of 29 named correlations (e.g. `'Colebrook'`, `'Serghides_2'`) or `None` to let fluids choose the best available
+    - `Darcy` — if `False`, returns the Fanning friction factor (¼ of the Darcy value)
+
+    <Note>
+      To get the relative roughness `eD`, divide the absolute wall roughness (in metres) by the pipe inner diameter (in metres). For clean commercial steel, roughness ≈ 46 µm; for drawn tubing, roughness ≈ 1.5 µm. Use `fluids.material_roughness()` to look up values from a built-in database.
+    </Note>
   </Step>
-  <Step title="Run it">
-    Show the first thing a user does to see it working.
 
-    ```bash
-    your-cli start
+  <Step title="Look up a standard pipe size">
+    Rather than inventing a pipe diameter, look one up from the ASME B36.10M / B36.19M schedule tables with `nearest_pipe`. The function returns the nominal pipe size, inner diameter, outer diameter, and wall thickness — all in metres.
+
+    ```python
+    from fluids import nearest_pipe
+
+    # Find the smallest schedule-40 pipe whose inner diameter is at least 50 mm
+    NPS, Di, Do, t = nearest_pipe(Di=0.05)
+    print(f'NPS: {NPS} in, Di: {Di:.4f} m, Do: {Do:.4f} m, t: {t:.4f} m')
+    # NPS: 2.0 in, Di: 0.0525 m, Do: 0.0603 m, t: 0.0039 m
     ```
+
+    The function signature is:
+
+    ```python
+    nearest_pipe(
+        Do: float | None = None,
+        Di: float | None = None,
+        NPS: int | None = None,
+        schedule: str | float = "40"
+    ) -> tuple[float, float, float, float]
+    ```
+
+    Specify exactly one of `Do`, `Di`, or `NPS`. The `schedule` argument accepts standard designations including `'5'`, `'10'`, `'40'`, `'80'`, `'160'`, `'STD'`, `'XS'`, `'XXS'`, `'40S'`, `'80S'`, and more. When searching by diameter, the function returns the nearest pipe **at least as large** as the requested size.
+  </Step>
+
+  <Step title="Compute the K-factor for a rounded bend">
+    Loss coefficients (K-factors) quantify the pressure drop through a fitting as a multiple of the dynamic head (½ρV²). `bend_rounded` calculates K for an elbow using one of six published methods; the default is the Rennels method.
+
+    ```python
+    from fluids import bend_rounded
+
+    # 90-degree rounded bend, radius of curvature = 1.5 × pipe diameter
+    K = bend_rounded(Di=Di, angle=90, fd=fd, rc=1.5 * Di)
+    print(f'Loss coefficient K = {K:.4f}')
+    # Loss coefficient K = 0.2015  (value will vary with Di and fd)
+    ```
+
+    The function signature is:
+
+    ```python
+    bend_rounded(
+        Di: float,
+        angle: float,
+        fd: float | None = None,
+        rc: float | None = None,
+        bend_diameters: float | None = None,
+        Re: float | None = None,
+        roughness: float = 0.0,
+        L_unimpeded: None = None,
+        method: str = "Rennels"
+    ) -> float
+    ```
+
+    Specify the bend radius as either `rc` (radius of curvature in metres) or `bend_diameters` (rc / Di ratio). `fd` is only required by some methods (including the default Rennels method); `Re` is required for the Miller and Ito methods.
+  </Step>
+
+  <Step title="Compute the total pipeline pressure drop">
+    With the friction factor, pipe dimensions, and fitting K-factor in hand, the Darcy–Weisbach equation gives the pipe pressure drop directly. Add the fitting loss to get the total system pressure drop.
+
+    ```python
+    import math
+
+    rho = 1000.0  # kg/m³ — water at ~20 °C
+    V   = 2.0     # m/s  — bulk flow velocity
+    L   = 50.0    # m    — straight pipe length
+
+    # Cross-sectional area and volumetric flow rate
+    A = math.pi / 4 * Di**2
+    Q = V * A     # m³/s
+
+    # Darcy–Weisbach pressure drop for the straight pipe (Pa)
+    dP_pipe = fd * (L / Di) * 0.5 * rho * V**2
+
+    # Fitting pressure drop:  ΔP = K × ½ρV²
+    dP_bend = K * 0.5 * rho * V**2
+
+    print(f'Flow rate Q:   {Q*1000:.3f} L/s')
+    print(f'Pipe dP:       {dP_pipe:.1f} Pa  ({dP_pipe/1e3:.3f} kPa)')
+    print(f'Bend dP:       {dP_bend:.1f} Pa  ({dP_bend/1e3:.3f} kPa)')
+    print(f'Total dP:      {(dP_pipe + dP_bend):.1f} Pa  ({(dP_pipe + dP_bend)/1e3:.3f} kPa)')
+    ```
+
+    The Darcy–Weisbach equation in full is:
+
+    ```text
+    ΔP_pipe = fd × (L/D) × ½ρV²
+    ΔP_fitting = K × ½ρV²
+    ```
+
+    Both terms scale with the dynamic pressure `½ρV²`. To accumulate losses for a system with multiple fittings, calculate each K-factor and sum them before multiplying by `½ρV²`, or use `fluids.dP_from_K` as a convenience wrapper.
   </Step>
 </Steps>
 
 <Tip>
-  Give people a way to get help. This could be a link to a support page, a chat with a customer support agent, or a forum for your product.
+  All functions are available from the top-level `fluids` namespace **and** from their submodule. For example:
+  - `fluids.friction_factor(...)` ↔ `fluids.friction.friction_factor(...)`
+  - `fluids.nearest_pipe(...)` ↔ `fluids.piping.nearest_pipe(...)`
+  - `fluids.bend_rounded(...)` ↔ `fluids.fittings.bend_rounded(...)`
 
-  Example: Need help? Reach out to us at [support@yourcompany.com](mailto:support@yourcompany.com).
+  Both import styles are valid and interchangeable. Use whichever is clearer in context.
 </Tip>
+
+## Where to Go Next
+
+<CardGroup cols={2}>
+  <Card title="Pipe Flow Example" icon="pipe-section" href="/guides/pipe-flow-example">
+    Full worked example with multiple fittings, pipe schedule selection, and pressure-drop summary
+  </Card>
+  <Card title="Units and SI" icon="ruler" href="/guides/units-and-si">
+    How to use fluids.units with pint for fully unit-aware calculations in any unit system
+  </Card>
+  <Card title="Friction Factor API" icon="book" href="/api/friction">
+    All 29 friction-factor correlations, pipe roughness database, and curved-pipe methods
+  </Card>
+  <Card title="Fittings API" icon="book" href="/api/fittings">
+    K-factors for elbows, tees, reducers, valves, entrances, exits, and more
+  </Card>
+</CardGroup>

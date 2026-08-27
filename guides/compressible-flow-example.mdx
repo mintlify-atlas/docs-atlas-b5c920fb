@@ -1,0 +1,217 @@
+---
+title: "Compressible Gas Flow in a Pipeline"
+sidebarTitle: "Compressible Flow"
+description: "Worked example solving isothermal gas flow through a natural gas pipeline using fluids.compressible — find outlet pressure given inlet conditions, pipe geometry, and mass flow rate."
+---
+
+Compressible gas flow in pipelines behaves differently from incompressible liquid flow: as pressure drops along the pipe the gas expands, its velocity increases, and the local density and friction factor both change. This example models natural gas flowing through a 4-inch steel pipeline, first with the rigorous isothermal model (`isothermal_gas`) and then with the classical empirical Panhandle A transmission equation. Compressor sizing via `isentropic_work_compression` is demonstrated at the end.
+
+## Problem Setup
+
+The pipeline scenario has the following parameters:
+
+| Parameter | Symbol | Value | Notes |
+|---|---|---|---|
+| Gas | — | Natural gas | SG = 0.693 relative to air |
+| Average temperature | T | 288 K | Buried pipeline, near-constant |
+| Pipe size | NPS | 4-inch, schedule 40 | Inner diameter from `nearest_pipe` |
+| Pipe length | L | 500 m | — |
+| Inlet pressure | P1 | 1 000 kPa abs (10 bar) | — |
+| Mass flow rate | ṁ | 2 kg/s | — |
+| Average gas density | ρ | 11.3 kg/m³ | At inlet conditions |
+| Dynamic viscosity | μ | 1.1×10⁻⁵ Pa·s | — |
+
+The goal is to find the outlet pressure P2 and then estimate compressor work to re-pressurize the gas downstream.
+
+## Isothermal Gas Pipeline Model
+
+The `isothermal_gas` function implements the standard isothermal compressible pipe-flow equation. It can solve analytically (or numerically) for any one of the six parameters — ρ, fd, P1, P2, L, D, or m — when the other five are specified.
+
+```python
+def isothermal_gas(
+    rho: float,
+    fd: float,
+    P1: float | None = None,
+    P2: float | None = None,
+    L: float | None = None,
+    D: float | None = None,
+    m: float | None = None,
+) -> float: ...
+```
+
+<Steps>
+  <Step title="Look up pipe geometry and compute friction factor">
+    `nearest_pipe` retrieves the ASME B36.10M inner diameter, outer diameter, and wall thickness for a given nominal pipe size and schedule. Velocity and Reynolds number follow from the inner diameter.
+
+    ```python
+    from fluids import nearest_pipe, friction_factor, isothermal_gas, Reynolds
+    import math
+
+    # Pipe geometry
+    NPS, Di, Do, t = nearest_pipe(NPS=4, schedule='40')
+    A = math.pi / 4 * Di**2   # m^2
+
+    # Gas properties at inlet conditions (~10 bar, 288 K)
+    rho = 11.3     # kg/m3
+    mu = 1.1e-5    # Pa.s
+    m = 2.0        # kg/s mass flow rate
+
+    V = m / (rho * A)         # approximate mean velocity, m/s
+    Re = Reynolds(V=V, D=Di, rho=rho, mu=mu)
+    eD = 4.6e-5 / Di          # relative roughness, commercial steel
+    fd = friction_factor(Re=Re, eD=eD)
+
+    print(f'Di = {Di*1000:.1f} mm')
+    print(f'V  = {V:.2f} m/s')
+    print(f'Re = {Re:.0f}')
+    print(f'fd = {fd:.5f}')
+    ```
+  </Step>
+
+  <Step title="Solve for outlet pressure P2">
+    With P1, L, D, m, ρ, and fd all known, leave P2 unspecified. `isothermal_gas` returns the outlet pressure in Pa.
+
+    ```python
+    P1 = 1e6   # Pa  (10 bar)
+    L  = 500   # m
+
+    P2 = isothermal_gas(rho=rho, fd=fd, P1=P1, L=L, D=Di, m=m)
+    print(f'P2                = {P2/1e3:.1f} kPa')
+    print(f'Pressure drop     = {(P1-P2)/1e3:.1f} kPa')
+    print(f'Pressure recovery = {P2/P1*100:.1f} %')
+    ```
+
+    The function raises a `ValueError` if the requested mass flow rate exceeds the choked-flow limit for the given inlet conditions — a built-in safeguard against physically impossible operating points.
+  </Step>
+
+  <Step title="Back-solve for required pipe diameter">
+    Omit `D` and provide `P2` to size a pipe that delivers a target outlet pressure for the same flow rate and length:
+
+    ```python
+    P2_target = 800e3  # Pa — desired minimum outlet pressure
+
+    D_required = isothermal_gas(rho=rho, fd=fd, P1=P1, P2=P2_target, L=L, m=m)
+    print(f'Required Di = {D_required*1000:.1f} mm')
+    ```
+
+    This back-solve is useful in the design phase when only the allowable pressure drop is specified.
+  </Step>
+</Steps>
+
+<Note>
+  `isothermal_gas` uses constant ρ and fd evaluated at the specified inlet conditions. For longer pipelines with large pressure ratios, iterate by re-evaluating ρ and fd at the average pressure (½(P1+P2)) to improve accuracy. The `fluids` tutorial demonstrates this convergence loop, which typically converges in three to five iterations.
+</Note>
+
+## Natural Gas Transmission Correlations
+
+Several classical empirical pipeline-sizing equations are available as stand-alone functions. Unlike `isothermal_gas`, these work with volumetric flow rate at reference conditions, specific gravity, and optional average compressibility factor — the format used in gas utility engineering and regulatory submissions. Like `isothermal_gas`, any single unknown may be solved for by leaving it as `None`.
+
+```python
+def Panhandle_A(
+    SG: float,
+    Tavg: float,
+    L: float | None = None,
+    D: float | None = None,
+    P1: float | None = None,
+    P2: float | None = None,
+    Q: float | None = None,
+    Ts: float = 288.7,
+    Ps: float = 101325.0,
+    Zavg: float = 1.0,
+    E: float = 0.92,
+) -> float: ...
+```
+
+The pipeline efficiency factor `E` defaults to 0.92, the value recommended for Panhandle A in most standards. The example below replicates the calculation from the `fluids` tutorial: a 160 km, 340 mm diameter high-pressure transmission line.
+
+```python
+from fluids import Panhandle_A
+
+# Compute volumetric flow at standard conditions given both pressures
+Q_flow = Panhandle_A(
+    SG=0.693,         # specific gravity of natural gas vs air
+    Tavg=277.15,      # average pipeline temperature, K
+    L=160e3,          # 160 km
+    D=0.34,           # 340 mm inner diameter
+    P1=90e5,          # 90 bar inlet
+    P2=20e5,          # 20 bar outlet
+)
+print(f'Panhandle A: Q = {Q_flow:.2f} m³/s at standard conditions')
+
+# Back-solve: what outlet pressure for a given flow rate?
+P2_calc = Panhandle_A(
+    SG=0.693, Tavg=277.15, L=160e3, D=0.34,
+    P1=90e5, Q=Q_flow,
+)
+print(f'Back-calculated P2 = {P2_calc/1e5:.2f} bar')
+```
+
+The available empirical transmission models are:
+
+<Accordion title="Available pipeline transmission correlations">
+  | Function | Notes |
+  |---|---|
+  | `Panhandle_A` | Most common high-pressure model; E defaults to 0.92 |
+  | `Panhandle_B` | Modified Panhandle for higher pressures; E defaults to 0.92 |
+  | `Weymouth` | Flow proportional to D^(8/3); suited to higher Reynolds numbers |
+  | `Oliphant` | Empirical; E defaults to 0.92 |
+  | `Fritzsche` | German standard; E defaults to 1.0 |
+  | `Muller` | Viscosity-dependent; generally the most accurate |
+  | `IGT` | Institute of Gas Technology; viscosity-dependent |
+  | `Spitzglass_high` | For high-pressure distribution networks |
+  | `Spitzglass_low` | For low-pressure distribution networks |
+
+  All functions share the same parameter pattern and can solve for any one of: flow rate Q, inlet pressure P1, outlet pressure P2, pipe diameter D, or pipe length L.
+</Accordion>
+
+## Isentropic Compression Work
+
+When the pipeline delivers gas to a compressor station that must boost pressure back toward the inlet value, the shaft work can be estimated with `isentropic_work_compression`. The function returns J per kilogram of gas and solves for any one of T1, P1, P2, W, or eta.
+
+```python
+def isentropic_work_compression(
+    T1: float,
+    k: float,
+    Z: float = 1.0,
+    P1: float | None = None,
+    P2: float | None = None,
+    W: float | None = None,
+    eta: float | None = None,
+) -> float: ...
+```
+
+Continuing the pipeline example, the gas arrives at the downstream station at the calculated P2. A centrifugal compressor with 85% isentropic efficiency re-compresses it to 10 bar.
+
+```python
+from fluids import isentropic_work_compression
+
+# Compress gas arriving at P2 back to inlet pressure P1
+# k = 1.3 for natural gas; eta = 0.85 for a modern centrifugal compressor
+W = isentropic_work_compression(
+    T1=288,       # inlet temperature, K
+    k=1.3,        # isentropic exponent (Cp/Cv)
+    Z=1.0,        # compressibility factor (ideal gas approximation)
+    P1=P2,        # compressor suction = pipeline outlet
+    P2=P1,        # compressor discharge = pipeline inlet pressure
+    eta=0.85,
+)
+print(f'Compression work : {W:.0f} J/kg')
+
+# Total compressor power for a 2 kg/s stream
+m = 2.0   # kg/s (same as pipeline mass flow)
+power_kW = W * m / 1e3
+print(f'Compressor power : {power_kW:.2f} kW')
+```
+
+<Tip>
+  Call `isentropic_T_rise_compression(P1=P2, P2=P1_target, T1=288, k=1.3, eta=0.85)` to estimate the outlet temperature after compression. This is important for downstream cooling-system sizing and for recalculating the gas density entering the next pipe section.
+</Tip>
+
+<CardGroup cols={2}>
+  <Card title="Compressible Flow API" icon="wind" href="/api/compressible">
+    Full reference for `isothermal_gas`, all empirical transmission equations, compressor sizing functions, and critical flow calculations.
+  </Card>
+  <Card title="Pipe Flow Example" icon="pipe-section" href="/guides/pipe-flow-example">
+    Step-by-step single-phase liquid pressure drop walkthrough using Darcy-Weisbach and the fittings module.
+  </Card>
+</CardGroup>

@@ -1,0 +1,345 @@
+---
+title: "Saltation and Pneumatic Conveying — fluids.saltation"
+sidebarTitle: "Saltation"
+description: "Reference for saltation velocity correlations in fluids.saltation — minimum transport velocity for pneumatic conveying of solids in horizontal and vertical pipelines."
+---
+
+Saltation is the critical phenomenon in horizontal pneumatic conveying where the gas velocity drops below the minimum required to keep solid particles fully suspended and moving as a dilute-phase stream. Below this **saltation velocity**, particles begin to deposit on the pipe bottom and form a sliding or stationary bed — a condition that can lead to blockages, increased pressure drop, and pipe wear. The `fluids.saltation` module provides seven published correlations for calculating this minimum transport velocity, each applicable to different particle sizes, loading ratios, and system conditions.
+
+<Note>
+No single correlation covers all particle types and loading ratios with high accuracy. Large particles (&gt; 0.3 mm) favour the Matsumoto family of correlations, while the Rizk and Schade correlations are applicable over broader ranges. For a given design, it is good practice to compare several methods and select the most conservative result.
+</Note>
+
+---
+
+## `Rizk`
+
+```python
+Rizk(mp, dp, rhog, D) -> float
+```
+
+Calculates the saltation velocity using the Rizk (1973) correlation. Based on the Froude number of the saltation velocity and a solid loading ratio, this is one of the most widely cited saltation correlations and is applicable across a broad range of operating conditions.
+
+The correlation relates the loading ratio μ to the saltation Froude number Frs through:
+
+```
+μ = (1 / 10^(1440·dp + 1.96)) · Frs^(1100·dp + 2.5)
+```
+
+where Frs = V_salt / √(g·D) and μ = ṁp / (π/4 · D² · V · ρg).
+
+<ParamField path="mp" type="float" required>
+  Solid mass flow rate [kg/s].
+</ParamField>
+
+<ParamField path="dp" type="float" required>
+  Particle diameter [m].
+</ParamField>
+
+<ParamField path="rhog" type="float" required>
+  Gas (carrier fluid) density [kg/m³].
+</ParamField>
+
+<ParamField path="D" type="float" required>
+  Internal diameter of the conveying pipe [m].
+</ParamField>
+
+**Returns** `V` (float) — saltation velocity of the gas [m/s].
+
+```python
+from fluids import Rizk
+
+V_salt = Rizk(mp=0.25, dp=100e-6, rhog=1.2, D=0.078)
+print(f'Saltation velocity (Rizk): {V_salt:.3f} m/s')
+# → 9.883 m/s
+```
+
+---
+
+## `Matsumoto_1974`
+
+```python
+Matsumoto_1974(mp, rhop, dp, rhog, D, Vterminal=1) -> float
+```
+
+Calculates the saltation velocity using the Matsumoto (1974) correlation. Recommended for **coarse particles** (dp &gt; 0.3 mm). Uses the particle terminal velocity to form a particle Froude number.
+
+The correlation is:
+
+```
+μ = 0.448 · (ρp/ρg)^0.50 · (Frp/10)^{-1.75} · (Frs/10)^3
+```
+
+<ParamField path="mp" type="float" required>
+  Solid mass flow rate [kg/s].
+</ParamField>
+
+<ParamField path="rhop" type="float" required>
+  Particle density [kg/m³].
+</ParamField>
+
+<ParamField path="dp" type="float" required>
+  Particle diameter [m].
+</ParamField>
+
+<ParamField path="rhog" type="float" required>
+  Gas density [kg/m³].
+</ParamField>
+
+<ParamField path="D" type="float" required>
+  Pipe internal diameter [m].
+</ParamField>
+
+<ParamField path="Vterminal" type="float" default="1">
+  Terminal settling velocity of the particle in the gas [m/s]. Use `fluids.v_terminal` to calculate this.
+</ParamField>
+
+**Returns** `V` (float) — saltation velocity [m/s].
+
+```python
+from fluids import Matsumoto_1974, v_terminal
+
+# Estimate terminal velocity first
+Vt = v_terminal(D=1e-3, rhop=1000., rho=1.2, mu=1.8e-5)
+
+V_salt = Matsumoto_1974(mp=1., rhop=1000., dp=1e-3, rhog=1.2,
+                        D=0.1, Vterminal=Vt)
+print(f'Terminal velocity: {Vt:.2f} m/s')
+print(f'Saltation velocity (Matsumoto 1974): {V_salt:.3f} m/s')
+```
+
+---
+
+## `Matsumoto_1975`
+
+```python
+Matsumoto_1975(mp, rhop, dp, rhog, D, Vterminal=1) -> float
+```
+
+Saltation velocity correlation from Matsumoto et al. (1975). Recommended for **coarse particles** (dp &gt; 0.3 mm). Uses updated empirical constants compared to the 1974 version:
+
+```
+μ = 1.11 · (ρp/ρg)^0.55 · (Frp/10)^{-2.3} · (Frs/10)^3
+```
+
+Parameters are identical to `Matsumoto_1974`.
+
+**Returns** `V` (float) — saltation velocity [m/s].
+
+```python
+from fluids import Matsumoto_1975
+
+V_salt = Matsumoto_1975(mp=1., rhop=1000., dp=1e-3, rhog=1.2,
+                        D=0.1, Vterminal=5.24)
+print(f'Saltation velocity (Matsumoto 1975): {V_salt:.3f} m/s')
+# → 18.045 m/s
+```
+
+---
+
+## `Matsumoto_1977`
+
+```python
+Matsumoto_1977(mp, rhop, dp, rhog, D, Vterminal=1) -> float
+```
+
+Saltation velocity from Matsumoto et al. (1977). This version uses a **critical diameter cutoff** to distinguish between fine and coarse particle regimes:
+
+- For **fine particles** (dp ≤ dp*): uses a simplified Froude correlation.
+- For **coarse particles** (dp &gt; dp*): uses a full density- and terminal-velocity-dependent expression.
+
+The critical diameter dp* is:
+
+```
+dp*/D = 1.39 · (ρp/ρg)^{-0.74}
+```
+
+Parameters are identical to `Matsumoto_1974`.
+
+**Returns** `V` (float) — saltation velocity [m/s].
+
+```python
+from fluids import Matsumoto_1977
+
+V_salt = Matsumoto_1977(mp=1., rhop=1000., dp=1e-3, rhog=1.2,
+                        D=0.1, Vterminal=5.24)
+print(f'Saltation velocity (Matsumoto 1977): {V_salt:.3f} m/s')
+# → 16.643 m/s
+```
+
+---
+
+## `Schade`
+
+```python
+Schade(mp, rhop, dp, rhog, D) -> float
+```
+
+Saltation velocity from Schade (1987), as cited in multiple review papers. Does **not** require terminal velocity as input. The Froude number of saltation is related to the loading ratio, the pipe-to-particle diameter ratio, and the density ratio:
+
+```
+Frs = μ^0.11 · (D/dp)^0.025 · (ρp/ρg)^0.34
+```
+
+<ParamField path="mp" type="float" required>
+  Solid mass flow rate [kg/s].
+</ParamField>
+
+<ParamField path="rhop" type="float" required>
+  Particle density [kg/m³].
+</ParamField>
+
+<ParamField path="dp" type="float" required>
+  Particle diameter [m].
+</ParamField>
+
+<ParamField path="rhog" type="float" required>
+  Gas density [kg/m³].
+</ParamField>
+
+<ParamField path="D" type="float" required>
+  Pipe internal diameter [m].
+</ParamField>
+
+**Returns** `V` (float) — saltation velocity [m/s].
+
+```python
+from fluids import Schade
+
+V_salt = Schade(mp=1., rhop=1000., dp=1e-3, rhog=1.2, D=0.1)
+print(f'Saltation velocity (Schade): {V_salt:.3f} m/s')
+# → 13.697 m/s
+```
+
+---
+
+## `Weber_saltation`
+
+```python
+Weber_saltation(mp, rhop, dp, rhog, D, Vterminal=4) -> float
+```
+
+Saltation velocity from Weber (1981). Selects between two sub-correlations based on whether the terminal velocity is above or below 3 m/s:
+
+- For **Vterminal ≤ 3 m/s** (fine particles):
+  `Frs = (7 + 8/3 · Vterminal) · μ^0.25 · (dp/D)^0.1`
+- For **Vterminal &gt; 3 m/s** (coarse particles):
+  `Frs = 15 · μ^0.25 · (dp/D)^0.1`
+
+<ParamField path="mp" type="float" required>
+  Solid mass flow rate [kg/s].
+</ParamField>
+
+<ParamField path="rhop" type="float" required>
+  Particle density [kg/m³].
+</ParamField>
+
+<ParamField path="dp" type="float" required>
+  Particle diameter [m].
+</ParamField>
+
+<ParamField path="rhog" type="float" required>
+  Gas density [kg/m³].
+</ParamField>
+
+<ParamField path="D" type="float" required>
+  Pipe internal diameter [m].
+</ParamField>
+
+<ParamField path="Vterminal" type="float" default="4">
+  Terminal settling velocity of the particle in the gas [m/s]. Defaults to 4 m/s (coarse regime).
+</ParamField>
+
+**Returns** `V` (float) — saltation velocity [m/s].
+
+```python
+from fluids import Weber_saltation
+
+V_salt = Weber_saltation(mp=1, rhop=1000., dp=1e-3, rhog=1.2,
+                         D=0.1, Vterminal=4)
+print(f'Saltation velocity (Weber): {V_salt:.3f} m/s')
+# → 15.227 m/s
+```
+
+---
+
+## `Geldart_Ling`
+
+```python
+Geldart_Ling(mp, rhog, D, mug) -> float
+```
+
+Saltation velocity from the Geldart-Ling correlation (referenced in Weber, 1981). This correlation uses the **superficial solid flux** Gs (kg/m²/s) as the key parameter and does **not** require particle diameter, density, or terminal velocity. Two sub-regimes are distinguished by the ratio Gs/D:
+
+- For **Gs/D ≤ 47,000**:
+  `V_salt = 1.5 · Gs^0.465 · D^{-0.01} · μg^0.055 · ρg^{-0.42}`
+- For **Gs/D &gt; 47,000**:
+  `V_salt = 8.7 · Gs^0.302 · D^0.153 · μg^0.055 · ρg^{-0.42}`
+
+<ParamField path="mp" type="float" required>
+  Solid mass flow rate [kg/s].
+</ParamField>
+
+<ParamField path="rhog" type="float" required>
+  Gas density [kg/m³].
+</ParamField>
+
+<ParamField path="D" type="float" required>
+  Pipe internal diameter [m].
+</ParamField>
+
+<ParamField path="mug" type="float" required>
+  Gas dynamic viscosity [Pa·s].
+</ParamField>
+
+**Returns** `V` (float) — saltation velocity [m/s].
+
+```python
+from fluids import Geldart_Ling
+
+V_salt = Geldart_Ling(mp=1., rhog=1.2, D=0.1, mug=2e-5)
+print(f'Saltation velocity (Geldart-Ling): {V_salt:.3f} m/s')
+# → 7.467 m/s
+```
+
+---
+
+## Comparison Example
+
+A practical approach is to compute the saltation velocity from all applicable correlations and use the most conservative (highest) value as the design minimum.
+
+```python
+from fluids import (Rizk, Matsumoto_1974, Matsumoto_1975, Matsumoto_1977,
+                    Schade, Weber_saltation, Geldart_Ling, v_terminal)
+
+# System conditions
+mp   = 1.0      # kg/s solid mass flow rate
+dp   = 1e-3     # 1 mm particle diameter
+rhop = 1000.    # particle density, kg/m³
+rhog = 1.2      # air density at ~1 atm, kg/m³
+D    = 0.1      # 100 mm pipe diameter
+mug  = 1.8e-5   # air viscosity at 20°C, Pa·s
+
+# Terminal velocity of the particle in air
+Vt = v_terminal(D=dp, rhop=rhop, rho=rhog, mu=mug)
+print(f'Terminal velocity: {Vt:.2f} m/s\n')
+
+results = {
+    'Rizk':             Rizk(mp, dp, rhog, D),
+    'Matsumoto_1974':   Matsumoto_1974(mp, rhop, dp, rhog, D, Vt),
+    'Matsumoto_1975':   Matsumoto_1975(mp, rhop, dp, rhog, D, Vt),
+    'Matsumoto_1977':   Matsumoto_1977(mp, rhop, dp, rhog, D, Vt),
+    'Schade':           Schade(mp, rhop, dp, rhog, D),
+    'Weber_saltation':  Weber_saltation(mp, rhop, dp, rhog, D, Vt),
+    'Geldart_Ling':     Geldart_Ling(mp, rhog, D, mug),
+}
+
+for name, V in results.items():
+    print(f'{name:<20s}  V_salt = {V:6.2f} m/s')
+
+print(f'\nDesign minimum (max of all): {max(results.values()):.2f} m/s')
+```
+
+<Warning>
+Saltation velocity correlations can produce results that differ by a factor of 2 or more for the same conditions. Always validate against plant data or pilot-scale tests when designing a new conveying system.
+</Warning>

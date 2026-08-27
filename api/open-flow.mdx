@@ -1,0 +1,316 @@
+---
+title: "Open-Channel and Weir Flow Calculations — fluids.open_flow"
+sidebarTitle: "Open Flow"
+description: "Reference for open-channel hydraulics in fluids.open_flow — weir flow rates (V-notch, rectangular), Manning's equation, and Chezy velocity formula."
+---
+
+Open-channel and free-surface flows appear throughout civil and environmental engineering: measuring river discharge, sizing irrigation channels, designing spillways, and calibrating industrial flumes. The `fluids.open_flow` module provides the industry-standard empirical formulas for V-notch and rectangular weirs, Manning's resistance equation for uniform open-channel flow, and the Chezy velocity approach together with conversion routines between Manning and Chezy roughness parameters.
+
+---
+
+## V-Notch (Triangular) Weir
+
+A V-notch weir cuts a triangular notch into a thin plate placed across a channel. Because flow area increases with head, these weirs measure a wide range of flow rates accurately — particularly at low flows where a rectangular weir would give poor precision.
+
+### `Q_weir_V_Shen`
+
+```python
+Q_weir_V_Shen(h1: float, angle: int = 90) -> float
+```
+
+Calculates the volumetric flow rate over a V-notch weir using the Shen (1981) formula, as reproduced in Blevins (1984).
+
+$$Q = C\tan\!\left(\frac{\theta}{2}\right)\sqrt{g}\,(h_1 + k)^{2.5}$$
+
+The discharge coefficient `C` and head correction `k` are interpolated from tabulated values for angles 20°, 40°, 60°, 80°, and 100°. For a 90° notch, `C ≈ 0.575` and `k = 0.001` m.
+
+| Parameter | Units | Description |
+|-----------|-------|-------------|
+| `h1` | m | Liquid head above the notch tip |
+| `angle` | ° | Full included angle of the notch (default 90°) |
+
+**Returns** `Q` — volumetric flow rate, m³/s.
+
+<Warning>
+Applicable limits: `h1 ≥ 0.05 m`, pool depth `h2 > 0.45 m`, `h1/h2 ≤ 0.4`, channel width `b > 0.9 m`, and `(h1/b)·tan(θ/2) < 2`.
+</Warning>
+
+### V-notch example
+
+```python
+from fluids.open_flow import Q_weir_V_Shen
+
+Q = Q_weir_V_Shen(h1=0.3, angle=90)  # 90-degree V-notch, 0.3 m head
+print(f'Flow rate: {Q:.4f} m^3/s')
+
+# 45-degree notch at 0.6 m head
+Q45 = Q_weir_V_Shen(h1=0.6, angle=45)
+print(f'45-deg, 0.6 m: {Q45:.5f} m^3/s')
+```
+
+---
+
+## Rectangular Weir — Contracted (Partial Width)
+
+These formulas apply when the weir crest is narrower than the full channel width, producing end-contractions in the flow.
+
+### `Q_weir_rectangular_Kindsvater_Carter`
+
+```python
+Q_weir_rectangular_Kindsvater_Carter(h1: float, h2: float, b: float) -> float
+```
+
+Kindsvater and Carter (1957) formula for a contracted rectangular weir:
+
+$$Q = 0.554\!\left(1 - 0.0035\frac{h_1}{h_2}\right)(b + 0.0025)\sqrt{g}\,(h_1 + 0.0001)^{1.5}$$
+
+| Parameter | Units | Description |
+|-----------|-------|-------------|
+| `h1` | m | Head above weir crest |
+| `h2` | m | Depth of pool below weir crest |
+| `b` | m | Width of the weir notch |
+
+**Applicable limits:** `b/b₁ ≤ 0.2`, `h1/h2 < 2`, `b > 0.15 m`, `h1 > 0.03 m`, `h2 > 0.1 m`.
+
+---
+
+### `Q_weir_rectangular_SIA`
+
+```python
+Q_weir_rectangular_SIA(h1: float, h2: float, b: float, b1: float) -> float
+```
+
+SIA (1924) Swiss standard formula for a contracted rectangular weir. Requires the full channel width `b1` in addition to the weir width `b`.
+
+| Parameter | Units | Description |
+|-----------|-------|-------------|
+| `h1` | m | Head above weir crest |
+| `h2` | m | Depth of pool below weir crest |
+| `b` | m | Width of the weir notch |
+| `b1` | m | Total width of the upstream channel |
+
+---
+
+### Contracted rectangular weir example
+
+```python
+from fluids.open_flow import Q_weir_rectangular_Kindsvater_Carter, Q_weir_rectangular_SIA
+
+# Head 0.2 m above crest, pool depth 0.5 m, weir width 1 m
+Q_kc = Q_weir_rectangular_Kindsvater_Carter(h1=0.2, h2=0.5, b=1.0)
+print(f'Kindsvater-Carter: {Q_kc:.4f} m^3/s')
+
+# Same geometry, channel width 2 m
+Q_sia = Q_weir_rectangular_SIA(h1=0.2, h2=0.5, b=1.0, b1=2.0)
+print(f'SIA: {Q_sia:.4f} m^3/s')
+```
+
+---
+
+## Rectangular Weir — Full-Channel (Suppressed Contractions)
+
+When the weir spans the full channel width, end-contractions are suppressed and different empirical equations apply.
+
+### `Q_weir_rectangular_full_Ackers`
+
+```python
+Q_weir_rectangular_full_Ackers(h1: float, h2: float, b: float) -> float
+```
+
+Ackers et al. (1978) formula:
+
+$$Q = 0.564\!\left(1 + 0.150\frac{h_1}{h_2}\right)b\sqrt{g}\,(h_1 + 0.001)^{1.5}$$
+
+**Limits:** `h1 > 0.02 m`, `h2 > 0.15 m`, `h1/h2 ≤ 2.2`.
+
+---
+
+### `Q_weir_rectangular_full_Rehbock`
+
+```python
+Q_weir_rectangular_full_Rehbock(h1: float, h2: float, b: float) -> float
+```
+
+Rehbock (1929) formula; one of the oldest and most cited full-channel weir equations:
+
+$$Q = \frac{2}{3}\sqrt{2}\!\left(0.602 + 0.0832\frac{h_1}{h_2}\right)b\sqrt{g}\,(h_1 + 0.00125)^{1.5}$$
+
+**Limits:** `0.03 m < h1 < 0.75 m`, `b > 0.3 m`, `h2 > 0.3 m`, `h1/h2 < 1`.
+
+---
+
+### `Q_weir_rectangular_full_Kindsvater_Carter`
+
+```python
+Q_weir_rectangular_full_Kindsvater_Carter(h1: float, h2: float, b: float) -> float
+```
+
+Kindsvater–Carter adaptation for full-channel (suppressed) weirs.
+
+**Limits:** `h1 > 0.03 m`, `b > 0.15 m`, `h2 > 0.1 m`, `h1/h2 < 2`.
+
+---
+
+### `Q_weir_rectangular_full_SIA`
+
+```python
+Q_weir_rectangular_full_SIA(h1: float, h2: float, b: float) -> float
+```
+
+SIA (1924) full-channel formula. Includes a velocity-of-approach correction term.
+
+<Warning>
+The SIA full-channel formula has been found to compare poorly with the Ackers expression in some sources. Prefer `Q_weir_rectangular_full_Ackers` or `Q_weir_rectangular_full_Rehbock` for general use.
+</Warning>
+
+---
+
+### Full-channel weir example
+
+```python
+from fluids.open_flow import (
+    Q_weir_rectangular_full_Ackers,
+    Q_weir_rectangular_full_Rehbock,
+    Q_weir_rectangular_full_Kindsvater_Carter
+)
+
+h1, h2, b = 0.3, 0.4, 2.0
+
+Q_ackers  = Q_weir_rectangular_full_Ackers(h1=h1, h2=h2, b=b)
+Q_rehbock = Q_weir_rectangular_full_Rehbock(h1=h1, h2=h2, b=b)
+Q_kc      = Q_weir_rectangular_full_Kindsvater_Carter(h1=h1, h2=h2, b=b)
+
+print(f'Ackers:             {Q_ackers:.4f} m^3/s')
+print(f'Rehbock:            {Q_rehbock:.4f} m^3/s')
+print(f'Kindsvater-Carter:  {Q_kc:.4f} m^3/s')
+```
+
+---
+
+## Manning's Equation
+
+Manning's equation is the most widely used formula for estimating the mean velocity (and, by extension, the volumetric flow rate) in an open channel under uniform flow conditions. The roughness coefficient `n` encapsulates the channel lining material and is extensively tabulated in hydraulics handbooks.
+
+### `V_Manning`
+
+```python
+V_Manning(Rh: float, S: float, n: float) -> float
+```
+
+Returns the average channel velocity from the hydraulic radius, longitudinal slope, and Manning roughness coefficient:
+
+$$V = \frac{1}{n} R_h^{2/3} S^{0.5}$$
+
+| Parameter | Units | Description |
+|-----------|-------|-------------|
+| `Rh` | m | Hydraulic radius = Flow area / Wetted perimeter |
+| `S` | m/m | Channel slope (dimensionless) |
+| `n` | s/m¹/³ | Manning roughness coefficient |
+
+**Returns** `V` — mean channel velocity, m/s.
+
+<Note>
+Manning's `n` is kept in SI units (s/m¹/³) throughout. The familiar factor of 1.49 appears only in the US customary (imperial) form of the equation; do not apply it when using SI inputs.
+</Note>
+
+**Typical Manning's n values:**
+
+| Channel type | n |
+|-------------|---|
+| Smooth concrete | 0.012–0.013 |
+| Finished concrete | 0.013–0.015 |
+| Unfinished concrete | 0.014–0.017 |
+| Cast iron | 0.013–0.015 |
+| Earth, clean | 0.022–0.025 |
+| Natural stream, clean | 0.025–0.033 |
+| Riprap-lined channel | 0.030–0.045 |
+
+### Manning's equation example
+
+```python
+from fluids.open_flow import V_Manning
+
+# Concrete channel: n=0.013, Rh=0.5 m, slope S=0.001
+V = V_Manning(Rh=0.5, S=0.001, n=0.013)
+print(f'Flow velocity: {V:.3f} m/s')
+
+# Rectangular channel 2 m wide, 1 m deep, natural earth lining
+A = 2.0 * 1.0          # m^2, flow area
+P = 2.0 + 2*1.0        # m, wetted perimeter
+Rh = A / P
+V_earth = V_Manning(Rh=Rh, S=0.0005, n=0.025)
+Q = V_earth * A
+print(f'Channel Q = {Q:.3f} m^3/s')
+```
+
+---
+
+## Chezy Velocity and Roughness Conversion
+
+The Chezy formula predates Manning's equation and is still used in European hydraulics practice. The Chezy coefficient `C` is related to Manning's `n` through the hydraulic radius, so the two approaches are equivalent; it is straightforward to convert between them.
+
+### `V_Chezy`
+
+```python
+V_Chezy(Rh: float, S: float, C: float) -> float
+```
+
+Returns the mean channel velocity from the Chezy coefficient:
+
+$$V = C\sqrt{S\,R_h}$$
+
+| Parameter | Units | Description |
+|-----------|-------|-------------|
+| `Rh` | m | Hydraulic radius |
+| `S` | m/m | Channel slope |
+| `C` | m⁰·⁵/s | Chezy coefficient |
+
+---
+
+### `n_Manning_to_C_Chezy`
+
+```python
+n_Manning_to_C_Chezy(n: float, Rh: float) -> float
+```
+
+Converts a Manning roughness coefficient to the equivalent Chezy coefficient for a channel of hydraulic radius `Rh`:
+
+$$C = \frac{1}{n}\,R_h^{1/6}$$
+
+---
+
+### `C_Chezy_to_n_Manning`
+
+```python
+C_Chezy_to_n_Manning(C: float, Rh: float) -> float
+```
+
+Reverse conversion — Chezy coefficient to Manning's `n`:
+
+$$n = \frac{R_h^{1/6}}{C}$$
+
+---
+
+### Chezy conversion example
+
+```python
+from fluids.open_flow import V_Chezy, n_Manning_to_C_Chezy, C_Chezy_to_n_Manning
+
+# Convert Manning n to Chezy C for Rh = 0.5 m
+n = 0.013
+Rh = 0.5
+C = n_Manning_to_C_Chezy(n=n, Rh=Rh)
+print(f'Chezy C = {C:.2f} m^0.5/s')
+
+# Compute velocity with Chezy formula — must equal V_Manning
+V = V_Chezy(Rh=Rh, S=0.001, C=C)
+print(f'Chezy V = {V:.3f} m/s')
+
+# Round-trip conversion
+n_back = C_Chezy_to_n_Manning(C=C, Rh=Rh)
+print(f'Recovered n = {n_back:.4f}')
+```
+
+<Tip>
+Use `n_Manning_to_C_Chezy` when tabulated Manning's `n` values are available but a Chezy-based solver requires `C` as input. The conversion depends on `Rh`, so it changes along a channel if the flow depth varies.
+</Tip>

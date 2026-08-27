@@ -1,0 +1,138 @@
+---
+title: "SI Units and Unit Conversion in fluids"
+sidebarTitle: "Units & SI"
+description: "All fluids functions accept and return SI base units. Use fluids.units for pint-aware wrappers that enforce unit correctness and enable automatic conversion."
+---
+
+Every function in fluids is designed around a single, consistent convention: inputs and outputs use SI base units. Velocities are in m/s, pressures in Pa, lengths in m, densities in kg/m³, and temperatures in K. This makes it easy to compose functions together without worrying about hidden unit conversions — but it also means engineers working in imperial or other unit systems need a bridge. The `fluids.units` submodule provides exactly that, wrapping every fluids function with `pint`-aware unit handling so you can pass quantities with explicit units and get unit-aware results back.
+
+## Default SI Units
+
+All fluids functions operate on dimensionless numbers or SI base quantities. The key base units are:
+
+| Quantity        | SI Unit  | Symbol |
+|-----------------|----------|--------|
+| Length          | meter    | m      |
+| Mass            | kilogram | kg     |
+| Time            | second   | s      |
+| Pressure        | pascal   | Pa     |
+| Temperature     | kelvin   | K      |
+| Dynamic viscosity | pascal-second | Pa·s |
+| Kinematic viscosity | square meters per second | m²/s |
+
+An important design principle: **fluids does not internally convert or enforce SI**. If you pass all lengths in feet, the output will be in foot-based units consistently. The library just uses SI by convention. This means you can safely work in any self-consistent unit system as long as you don't mix units.
+
+```python
+import fluids
+
+# Look up a nominal 2-inch pipe — returns (NPS, Di, Do, wall_thickness) all in meters
+NPS, Di, Do, t = fluids.nearest_pipe(NPS=2)
+print(f"Inner diameter: {Di:.5f} m")   # 0.05248 m
+
+# Friction factor for Re=15000, relative roughness eD=1.5e-4
+# Both inputs are dimensionless — output is also dimensionless
+fd = fluids.friction_factor(Re=15000, eD=1.5e-4)
+print(f"Darcy friction factor: {fd:.6f}")  # 0.028088
+```
+
+<Note>
+If you pass a pipe diameter in inches and a velocity in feet per second, the resulting Reynolds number will be dimensionless and correct — but any output with length units (e.g., a pressure drop) will be in units consistent with your inputs, not SI. fluids does no hidden rescaling.
+</Note>
+
+## fluids.units — Pint Integration
+
+The `fluids.units` submodule wraps every fluids function with pint-aware unit handling. Each wrapped function reads the units of its inputs, converts them internally to SI, performs the calculation, and attaches the appropriate pint `Quantity` unit to the result. This catches dimensional errors at call time rather than silently producing wrong answers.
+
+Install pint before using `fluids.units`:
+
+```bash
+pip install pint
+```
+
+The recommended import pattern mirrors the standard fluids star-import but uses the units namespace:
+
+```python
+import fluids.units
+from fluids.units import *
+```
+
+When using `fluids.units`, the module exposes a pre-built unit registry as `u`. You can also bring in your own `pint.UnitRegistry`:
+
+```python
+from fluids.units import *
+import pint
+
+ureg = pint.UnitRegistry()
+
+# Friction factor with explicit dimensionless pint Quantities
+fd = friction_factor(Re=100000 * ureg.dimensionless, eD=1e-4 * ureg.dimensionless)
+print(fd)          # 0.0179... dimensionless
+print(type(fd))    # <class 'pint.quantity.Quantity'>
+```
+
+The wrappers respect all optional argument patterns. Here is a Reynolds number calculation passing density and dynamic viscosity as pint Quantities:
+
+```python
+from fluids.units import *
+import pint
+
+ureg = pint.UnitRegistry()
+
+Re = Reynolds(
+    V=1.5 * ureg.meter / ureg.second,
+    D=0.01 * ureg.meter,
+    rho=1000 * ureg.kilogram / ureg.meter**3,
+    mu=1e-3 * ureg.pascal * ureg.second,
+)
+print(Re)   # 15000.0 dimensionless
+```
+
+<Tip>
+The built-in unit registry exposed as `u` in `fluids.units` has `autoconvert_offset_to_baseunit` enabled. This means temperature differences expressed in degrees Celsius or Fahrenheit are automatically handled without raising pint offset errors.
+</Tip>
+
+## Converting Between Unit Systems
+
+Engineers often receive data in imperial units and need to pass SI values to fluids. The pattern is straightforward: convert using pint, extract the `.magnitude`, then call the fluids function.
+
+```python
+import pint
+ureg = pint.UnitRegistry()
+
+# Convert a 2.067-inch nominal pipe inner diameter to meters
+Di_inch = 2.067 * ureg.inch
+Di_m = Di_inch.to(ureg.meter).magnitude
+print(f"Di = {Di_m:.4f} m")   # Di = 0.0525 m
+
+# Convert velocity from ft/s to m/s
+V_fps = 10.0 * ureg.foot / ureg.second
+V_ms = V_fps.to(ureg.meter / ureg.second).magnitude
+print(f"V  = {V_ms:.4f} m/s") # V  = 3.0480 m/s
+
+# Now call fluids in SI
+import fluids
+Re = fluids.Reynolds(D=Di_m, V=V_ms, nu=1e-6)
+print(f"Re = {Re:.0f}")        # Re = 159990
+```
+
+Alternatively, use `fluids.units` throughout and let pint handle all conversions automatically:
+
+```python
+from fluids.units import *
+import pint
+
+ureg = pint.UnitRegistry()
+
+Re = Reynolds(
+    D=2.067 * ureg.inch,
+    V=10.0 * ureg.foot / ureg.second,
+    nu=1e-6 * ureg.meter**2 / ureg.second,
+)
+print(Re)   # dimensionless Reynolds number — no manual conversion needed
+```
+
+<Accordion title="Which approach should I use?">
+**Use plain `fluids` with manual conversion** when you want maximum performance and have a well-defined unit system in your project. The manual approach has zero overhead from unit tracking.
+
+**Use `fluids.units`** when you are exploring interactively, building a script that mixes unit systems, or want pint to catch dimensional mismatches at call time rather than producing silently incorrect results.
+</Accordion>

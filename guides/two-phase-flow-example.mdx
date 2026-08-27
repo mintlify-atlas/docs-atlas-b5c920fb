@@ -1,0 +1,228 @@
+---
+title: "Two-Phase Flow Pressure Drop Calculations"
+sidebarTitle: "Two-Phase Flow"
+description: "Worked example computing two-phase gas-liquid pressure drop in a horizontal pipe using the Beggs-Brill and Friedel correlations from fluids.two_phase."
+---
+
+Two-phase gas-liquid flow appears throughout the process industries: crude oil wells producing associated gas, steam condensate return lines, refrigerant circuits, and reactor off-gas headers all involve simultaneous liquid and gas transport in the same pipe. Predicting pressure drop in these systems is more complex than single-phase calculations because the phases can distribute in distinct flow regimes — bubbly, slug, stratified, annular — each with different momentum transfer characteristics. The `fluids.two_phase` module provides over 20 peer-reviewed correlations for horizontal, vertical, and inclined pipes. This example demonstrates the Beggs-Brill and Friedel correlations, and shows how to screen all available methods with `two_phase_dP`.
+
+## Problem Setup
+
+The example considers a horizontal air-water mixture flowing in a 5 cm diameter pipe, representative of a plant-scale gas-liquid separator outlet or a pilot-plant two-phase test loop.
+
+| Parameter | Symbol | Value | Units |
+|---|---|---|---|
+| Pipe inner diameter | Di | 0.05 | m |
+| Pipe length | L | 100 | m |
+| Pipe angle | θ | 0 | degrees (horizontal) |
+| Total mass flow | ṁ | 1.0 | kg/s |
+| Gas mass quality | x | 0.05 | — (5 % gas by mass) |
+| Liquid density | ρl | 1000 | kg/m³ |
+| Gas density | ρg | 1.2 | kg/m³ |
+| Liquid viscosity | μl | 1×10⁻³ | Pa·s |
+| Gas viscosity | μg | 1.8×10⁻⁵ | Pa·s |
+| Surface tension | σ | 0.07 | N/m |
+| Operating pressure | P | 200 kPa | Pa |
+
+## Beggs-Brill Correlation
+
+The Beggs-Brill method ([1977]) is one of the most widely used two-phase correlations in oil and gas engineering. It identifies the flow regime (segregated, intermittent, or distributed) and calculates the liquid holdup before computing frictional and gravitational pressure drop. For a horizontal pipe the gravitational term vanishes, leaving only friction.
+
+The full function signature is:
+
+```python
+def Beggs_Brill(
+    m: float,
+    x: float,
+    rhol: float,
+    rhog: float,
+    mul: float,
+    mug: float,
+    sigma: float,
+    P: float,
+    D: float,
+    angle: float,
+    roughness: float = 0.0,
+    L: float = 1.0,
+    g: float = g,
+    acceleration: bool = True,
+) -> float: ...
+```
+
+The function returns the total two-phase pressure drop in Pa over the pipe length `L`.
+
+```python
+from fluids import Beggs_Brill
+
+dP_BB = Beggs_Brill(
+    m=1.0,       # kg/s total mass flow
+    x=0.05,      # quality (gas mass fraction)
+    rhol=1000,   # kg/m3
+    rhog=1.2,    # kg/m3
+    mul=1e-3,    # Pa.s
+    mug=1.8e-5,  # Pa.s
+    sigma=0.07,  # N/m
+    P=200e3,     # Pa operating pressure
+    D=0.05,      # m
+    angle=0,     # horizontal
+    roughness=4.6e-5,
+    L=100.0,     # m
+)
+print(f'Beggs-Brill dP = {dP_BB:.1f} Pa')
+```
+
+<Note>
+  The `roughness` parameter defaults to 0 (smooth pipe), consistent with the original correlation development. For rough commercial steel pipe, passing `roughness=4.6e-5` incorporates wall friction more realistically but may deviate from the correlation's original derivation basis. The acceleration component (`acceleration=True`) is normally negligible for horizontal flow but can be disabled for speed-sensitive iterative calculations.
+</Note>
+
+## Friedel Correlation
+
+The Friedel (1979) correlation was developed from a large experimental database covering a wide range of fluid properties and pipe diameters. It uses a two-phase multiplier applied to the all-liquid pressure drop and is widely recommended for horizontal and vertical upflow when the liquid-to-gas viscosity ratio is less than 1000.
+
+```python
+def Friedel(
+    m: float,
+    x: float,
+    rhol: float,
+    rhog: float,
+    mul: float,
+    mug: float,
+    sigma: float,
+    D: float,
+    roughness: float = 0.0,
+    L: float = 1.0,
+) -> float: ...
+```
+
+Unlike Beggs-Brill, Friedel does not require the operating pressure or the pipe angle, and returns friction-only pressure drop. For horizontal flow this is the total pressure drop.
+
+```python
+from fluids import Friedel
+
+dP_Friedel = Friedel(
+    m=1.0, x=0.05,
+    rhol=1000, rhog=1.2,
+    mul=1e-3, mug=1.8e-5,
+    sigma=0.07,
+    D=0.05, L=100.0,
+)
+print(f'Friedel dP = {dP_Friedel:.1f} Pa')
+```
+
+## Comparing Multiple Correlations
+
+With over 20 available methods, a common workflow is to identify all methods that accept the available inputs, run all of them, and compare the spread to bound the uncertainty of the design estimate.
+
+`two_phase_dP_methods` returns a list of method names valid for the given set of inputs. `two_phase_dP` dispatches to any method by name via the `Method` argument, defaulting to automatic selection.
+
+```python
+def two_phase_dP_methods(
+    m: float,
+    x: float,
+    rhol: float,
+    D: float,
+    L: float = 1.0,
+    rhog: float | None = None,
+    mul: float | None = None,
+    mug: float | None = None,
+    sigma: float | None = None,
+    P: float | None = None,
+    ...
+) -> list[str]: ...
+
+def two_phase_dP(
+    m: float,
+    x: float,
+    rhol: float,
+    D: float,
+    L: float = 1.0,
+    rhog: float | None = None,
+    mul: float | None = None,
+    mug: float | None = None,
+    sigma: float | None = None,
+    P: float | None = None,
+    roughness: float = 0.0,
+    angle: float | None = None,
+    Method: str | None = None,
+) -> float: ...
+```
+
+The following script queries all valid methods and prints the pressure drop from the first four:
+
+```python
+from fluids import two_phase_dP, two_phase_dP_methods
+
+methods = two_phase_dP_methods(
+    m=1.0, x=0.05, rhol=1000, D=0.05, L=100,
+    rhog=1.2, mul=1e-3, mug=1.8e-5, sigma=0.07,
+)
+print('Available methods:', methods[:5])
+
+for method in methods[:4]:
+    dP = two_phase_dP(
+        m=1.0, x=0.05, rhol=1000, D=0.05, L=100,
+        rhog=1.2, mul=1e-3, mug=1.8e-5, sigma=0.07,
+        Method=method,
+    )
+    print(f'{method}: {dP:.1f} Pa')
+```
+
+The spread across correlations gives a practical uncertainty band. For conservative design, the highest predicted pressure drop is typically used; for process simulation, the method closest to measured plant data or the recommended default (Kim-Mudawar when all inputs are available) is preferable.
+
+<Tabs>
+  <Tab title="High-property inputs (best accuracy)">
+    When ρg, μl, μg, and σ are all provided, the `Kim_Mudawar` model is selected automatically as the default. It is the most recent and generally most accurate correlation in the library.
+
+    ```python
+    from fluids import two_phase_dP
+
+    # All inputs provided — automatically uses Kim_Mudawar
+    dP_auto = two_phase_dP(
+        m=1.0, x=0.05, rhol=1000, D=0.05, L=100,
+        rhog=1.2, mul=1e-3, mug=1.8e-5, sigma=0.07,
+    )
+    print(f'Auto (Kim_Mudawar): {dP_auto:.1f} Pa')
+    ```
+  </Tab>
+  <Tab title="Reduced inputs (field estimates)">
+    If gas viscosity or surface tension are unavailable, fewer correlations apply. The `Chisholm` model is used when ρg, μl, and μg are known but σ is not.
+
+    ```python
+    from fluids import two_phase_dP
+
+    # No sigma — automatically falls back to Chisholm
+    dP_chisholm = two_phase_dP(
+        m=1.0, x=0.05, rhol=1000, D=0.05, L=100,
+        rhog=1.2, mul=1e-3, mug=1.8e-5,
+    )
+    print(f'Auto (Chisholm): {dP_chisholm:.1f} Pa')
+    ```
+  </Tab>
+</Tabs>
+
+<Note>
+  Flow regime identification is available separately through `Taitel_Dukler_regime`, which classifies the flow as one of five regimes: annular, bubbly, intermittent, stratified wavy, or stratified smooth. The regime directly affects which pressure drop correlation is most applicable and should be checked before finalising a method choice:
+
+  ```python
+  from fluids import Taitel_Dukler_regime
+
+  regime, X, T, F, K = Taitel_Dukler_regime(
+      m=1.0, x=0.05, rhol=1000, rhog=1.2,
+      mul=1e-3, mug=1.8e-5,
+      D=0.05, angle=0,
+  )
+  print(f'Flow regime: {regime}')
+  print(f'Martinelli X={X:.3f}, T={T:.3f}, F={F:.3f}, K={K:.3f}')
+  ```
+
+  The four dimensionless groups (X, T, F, K) can also be used directly in regime transition calculations or to verify that operating conditions are not near a regime boundary where predictions are least reliable.
+</Note>
+
+<CardGroup cols={2}>
+  <Card title="Two-Phase Pressure Drop API" icon="droplets" href="/api/two-phase">
+    Full reference for all 20+ correlations, `two_phase_dP`, `two_phase_dP_methods`, Beggs-Brill, Friedel, and flow regime detection.
+  </Card>
+  <Card title="Two-Phase Voidage API" icon="chart-bar" href="/api/two-phase-voidage">
+    Void fraction and liquid holdup correlations used in separator sizing, pipe inventory calculations, and gravitational pressure drop decomposition.
+  </Card>
+</CardGroup>

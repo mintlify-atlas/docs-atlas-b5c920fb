@@ -1,0 +1,361 @@
+---
+title: "Mixing and Agitation Calculations — fluids.mixing"
+sidebarTitle: "Mixing"
+description: "Reference for mixing and agitation functions in fluids.mixing — power number, Reynolds number for agitators, blend time, and impeller-specific correlations."
+---
+
+The `fluids.mixing` module provides engineering calculations for agitated tank design and pipeline mixing. The functions cover turbulent and laminar blend times for stirred vessels, power consumption of helical ribbon impellers in the laminar regime, tee-mixer sizing for injecting a secondary stream into a main pipe, and pressure drop and mixing quality correlations for commercial static (motionless) mixer elements. These tools support the full mixing design workflow: selecting an impeller, estimating blend time and power draw, and checking the coefficient of variation (CoV) at a given distance downstream.
+
+---
+
+## Agitated Tank Blend Time
+
+### `agitator_time_homogeneous`
+
+Calculates the time for a fluid in a baffled tank with an impeller to reach a specified degree of homogeneity, following the method in Paul, Atiemo-Obeng & Kresta (2004). The function works in both the turbulent and transition regimes by computing a Fourier number from the power number and impeller Reynolds number.
+
+```python
+def agitator_time_homogeneous(
+    N: float,
+    P: float,
+    T: float,
+    H: float,
+    mu: float,
+    rho: float,
+    D: float | None = None,
+    homogeneity: float = 0.95,
+) -> float: ...
+```
+
+<ParamField path="N" type="float" required>
+  Impeller rotational speed [rev/s].
+</ParamField>
+
+<ParamField path="P" type="float" required>
+  Actual power input to the fluid (excluding mechanical losses) [W].
+</ParamField>
+
+<ParamField path="T" type="float" required>
+  Tank diameter [m].
+</ParamField>
+
+<ParamField path="H" type="float" required>
+  Liquid height in tank [m].
+</ParamField>
+
+<ParamField path="mu" type="float" required>
+  Mixture dynamic viscosity [Pa·s].
+</ParamField>
+
+<ParamField path="rho" type="float" required>
+  Mixture density [kg/m³].
+</ParamField>
+
+<ParamField path="D" type="float">
+  Impeller diameter [m]. If not supplied, defaults to 0.5 × T.
+</ParamField>
+
+<ParamField path="homogeneity" type="float" default="0.95">
+  Target fractional degree of mixing, e.g. 0.95 = 95% homogeneity.
+</ParamField>
+
+**Returns** `t` — blend time to reach the specified homogeneity [s].
+
+```python
+from fluids.mixing import agitator_time_homogeneous
+
+# Example: 36-inch (0.914 m) impeller at 56 RPM, 957 W input
+t = agitator_time_homogeneous(
+    D=36 * 0.0254,   # inches → meters
+    N=56 / 60.0,     # RPM → rev/s
+    P=957.0,
+    T=1.83,
+    H=1.83,
+    mu=0.018,
+    rho=1020,
+    homogeneity=0.995
+)
+print(f"Blend time (99.5% homogeneity): {t:.2f} s")   # 15.14 s
+```
+
+---
+
+## Helical Ribbon Impellers (Laminar Regime)
+
+Helical ribbon impellers are the impeller of choice for high-viscosity fluids (µ > ~10 Pa·s) where turbine-type impellers are ineffective. Two functions support their design.
+
+### `Kp_helical_ribbon_Rieger`
+
+Calculates the product K_p = N_p × Re, a geometry-only constant in the laminar regime. Once K_p is known, both power and blend time can be calculated without further iteration. Based on the Rieger et al. (1988) correlation, recommended in Paul et al. (2004) for having the most data coverage.
+
+```python
+def Kp_helical_ribbon_Rieger(
+    D: float,
+    h: float,
+    nb: int,
+    pitch: float,
+    width: float,
+    T: float,
+) -> float: ...
+```
+
+<ParamField path="D" type="float" required>
+  Impeller diameter [m].
+</ParamField>
+
+<ParamField path="h" type="float" required>
+  Ribbon height (axial span of the helix) [m].
+</ParamField>
+
+<ParamField path="nb" type="int" required>
+  Number of ribbon blades [-].
+</ParamField>
+
+<ParamField path="pitch" type="float" required>
+  Axial distance covered per one full turn of the helix [m].
+</ParamField>
+
+<ParamField path="width" type="float" required>
+  Width of one ribbon blade [m].
+</ParamField>
+
+<ParamField path="T" type="float" required>
+  Tank diameter [m].
+</ParamField>
+
+**Returns** `Kp` — power number × Reynolds number product for laminar regime [-].
+
+```python
+from fluids.mixing import Kp_helical_ribbon_Rieger
+
+Kp = Kp_helical_ribbon_Rieger(D=1.9, h=1.9, nb=2, pitch=1.9, width=0.19, T=2.0)
+print(f"Kp = {Kp:.2f}")   # 357.40
+```
+
+---
+
+### `time_helical_ribbon_Grenville`
+
+Calculates blend time for a helical ribbon mixer in the laminar regime using the Grenville (2001) method. Takes the K_p value from `Kp_helical_ribbon_Rieger` and the impeller speed.
+
+```python
+def time_helical_ribbon_Grenville(
+    Kp: float,
+    N: float,
+) -> float: ...
+```
+
+<ParamField path="Kp" type="float" required>
+  Power number × Reynolds number product from `Kp_helical_ribbon_Rieger` [-].
+</ParamField>
+
+<ParamField path="N" type="float" required>
+  Impeller rotational speed [rev/s].
+</ParamField>
+
+**Returns** `t` — blend time [s].
+
+```python
+from fluids.mixing import time_helical_ribbon_Grenville
+
+# Chain with Kp_helical_ribbon_Rieger result
+t = time_helical_ribbon_Grenville(Kp=357.4, N=4.0 / 60.0)
+print(f"Blend time: {t:.1f} s")   # 651.0 s
+```
+
+---
+
+## Tee Mixer (Inline Injection)
+
+### `size_tee`
+
+Calculates the coefficient of variation (CoV) at a specified distance downstream of a tee where a secondary stream is injected into a larger pipe. CoV quantifies the degree of unmixedness: CoV = 0 is perfectly mixed. Assumes turbulent flow. The smaller stream is injected transversely into the main pipe, which continues straight.
+
+```python
+def size_tee(
+    Q1: float,
+    Q2: float,
+    D: float,
+    D2: float | None,
+    n: int = 1,
+    pipe_diameters: float = 5,
+) -> float: ...
+```
+
+<ParamField path="Q1" type="float" required>
+  Volumetric flow rate of the larger (main) stream [m³/s].
+</ParamField>
+
+<ParamField path="Q2" type="float" required>
+  Volumetric flow rate of the smaller (injected) stream [m³/s].
+</ParamField>
+
+<ParamField path="D" type="float" required>
+  Diameter of the main pipe downstream of the tee [m].
+</ParamField>
+
+<ParamField path="D2" type="float">
+  Diameter of the injection nozzle [m]. If `None`, the optimal diameter is calculated automatically.
+</ParamField>
+
+<ParamField path="n" type="int" default="1">
+  Number of injection jets (1 to 4).
+</ParamField>
+
+<ParamField path="pipe_diameters" type="float" default="5">
+  Distance downstream at which CoV is evaluated, in multiples of pipe diameter D (0 to 5).
+</ParamField>
+
+**Returns** `CoV` — standard deviation of dimensionless concentration at the specified distance [-].
+
+```python
+from fluids.mixing import size_tee
+
+CoV = size_tee(Q1=11.7, Q2=2.74, D=0.762, D2=None, n=1, pipe_diameters=5)
+print(f"CoV at 5D downstream: {CoV:.4f}")   # 0.2941
+```
+
+---
+
+## Motionless (Static) Mixer Functions
+
+Static mixers use fixed internal elements to divide and recombine flow, providing mixing without moving parts. The module includes a reference dictionary of commercial mixer parameters and two calculation functions.
+
+### Built-in Mixer Data
+
+```python
+from fluids.mixing import StatixMixers
+
+# Available mixers: 'KMS', 'SMX', 'SMXL', 'SMF'
+for name, data in StatixMixers.items():
+    print(f"{name}: {data['Description'][:50]}")
+```
+
+Each entry provides `KL` (laminar K), `KiL` (laminar CoV decay exponent), `KT` (turbulent K), and `KiT` (turbulent CoV decay exponent).
+
+---
+
+### `COV_motionless_mixer`
+
+Calculates the CoV at a specified length downstream of a static mixer by applying the mixer's characteristic decay factor. Based on the correlation of Streiff et al. (1999).
+
+```python
+def COV_motionless_mixer(
+    Ki: float,
+    Q1: float,
+    Q2: float,
+    pipe_diameters: float,
+) -> float: ...
+```
+
+<ParamField path="Ki" type="float" required>
+  Mixer-specific CoV reduction exponent per diameter length [-]. From `StatixMixers` data.
+</ParamField>
+
+<ParamField path="Q1" type="float" required>
+  Volumetric flow rate of larger stream [m³/s].
+</ParamField>
+
+<ParamField path="Q2" type="float" required>
+  Volumetric flow rate of smaller stream [m³/s].
+</ParamField>
+
+<ParamField path="pipe_diameters" type="float" required>
+  Number of pipe diameters of mixer elements.
+</ParamField>
+
+**Returns** `CoV` — standard deviation of dimensionless concentration [-].
+
+```python
+from fluids.mixing import COV_motionless_mixer
+
+CoV = COV_motionless_mixer(Ki=0.33, Q1=11.7, Q2=2.74, pipe_diameters=4.74 / 0.762)
+print(f"CoV: {CoV:.6f}")   # 0.002090
+```
+
+---
+
+### `K_motionless_mixer`
+
+Calculates the loss coefficient (K factor) of a motionless mixer element for use in pressure drop calculations.
+
+```python
+def K_motionless_mixer(
+    K: float,
+    L: float,
+    D: float,
+    fd: float,
+) -> float: ...
+```
+
+<ParamField path="K" type="float" required>
+  Mixer-specific K constant (from `StatixMixers`, either `KL` or `KT` depending on regime).
+</ParamField>
+
+<ParamField path="L" type="float" required>
+  Total length of the static mixer section [m].
+</ParamField>
+
+<ParamField path="D" type="float" required>
+  Pipe diameter [m].
+</ParamField>
+
+<ParamField path="fd" type="float" required>
+  Darcy (Moody) friction factor for the empty pipe [-].
+</ParamField>
+
+**Returns** `K_loss` — dimensionless loss coefficient [-]. Multiply by ½ρv² to get pressure drop.
+
+```python
+from fluids.mixing import K_motionless_mixer
+
+K_loss = K_motionless_mixer(K=150, L=0.762 * 5, D=0.762, fd=0.01)
+print(f"Loss coefficient: {K_loss:.2f}")   # 7.50
+```
+
+---
+
+## Worked Example: Helical Ribbon Mixing Design
+
+This example designs a helical ribbon impeller system for a high-viscosity polymer blending application.
+
+```python
+from fluids.mixing import (
+    Kp_helical_ribbon_Rieger,
+    time_helical_ribbon_Grenville,
+    agitator_time_homogeneous,
+)
+
+# --- Tank and impeller geometry ---
+T     = 2.0     # Tank diameter [m]
+D     = 1.9     # Impeller diameter [m] (D/T = 0.95, typical for ribbons)
+h     = 1.9     # Ribbon height [m]
+nb    = 2       # Number of blades
+pitch = 1.9     # Pitch [m]
+width = 0.19    # Blade width [m] (w/D = 0.10)
+
+# --- Operating conditions ---
+N   = 4.0 / 60.0    # 4 RPM in rev/s
+rho = 950.0         # Polymer density [kg/m³]
+mu  = 50.0          # High-viscosity polymer [Pa·s]
+
+# Step 1: Calculate laminar Kp
+Kp = Kp_helical_ribbon_Rieger(D=D, h=h, nb=nb, pitch=pitch, width=width, T=T)
+print(f"Kp = {Kp:.2f}")
+
+# Step 2: Blend time (Grenville method)
+t_blend = time_helical_ribbon_Grenville(Kp=Kp, N=N)
+print(f"Blend time (Grenville): {t_blend:.1f} s")
+
+# Step 3: Power from Kp (laminar: Np = Kp / Re)
+Re = rho * D**2 * N / mu
+Np = Kp / Re
+P  = Np * rho * N**3 * D**5
+print(f"Reynolds number: {Re:.3f}")
+print(f"Power number:    {Np:.2f}")
+print(f"Power input:     {P:.1f} W")
+```
+
+<Tip>
+  Helical ribbon impellers are designed to operate at Re < 100. Check that your operating Re is well within the laminar regime before applying `Kp_helical_ribbon_Rieger`. For Re > 500, switch to turbulent impeller models.
+</Tip>

@@ -1,0 +1,509 @@
+---
+title: "Drag Coefficient and Terminal Velocity — fluids.drag"
+sidebarTitle: "Drag"
+description: "Reference for particle drag coefficient correlations and terminal velocity calculations in fluids.drag — Stokes, Barati, Clift, and 15+ methods for spheres and non-spherical particles."
+---
+
+The `fluids.drag` module provides over twenty correlations for computing the dimensionless drag coefficient **Cd** of a sphere moving through a fluid, along with solvers for terminal (settling) velocity and transient particle motion. These functions are fundamental to particle technology, sedimentation analysis, pneumatic conveying design, and multiphase flow simulation. Each correlation covers a defined Reynolds number range; the primary interface `drag_sphere` selects the best method automatically, or you may specify any named correlation directly.
+
+## Primary Interface
+
+### `drag_sphere`
+
+```python
+drag_sphere(Re, Method=None) -> float
+```
+
+Calculates the drag coefficient of a smooth sphere. When `Method` is `None`, the function uses a smooth transition between Stokes' law (Re < 0.01), the Barati correlation (0.01–212,963), and the extended `Barati_high` correlation (212,963–1×10⁶).
+
+<ParamField path="Re" type="float" required>
+  Particle Reynolds number of the sphere, computed using the surrounding fluid density and viscosity. Dimensionless.
+</ParamField>
+
+<ParamField path="Method" type="str" default="None">
+  Name of a specific correlation to use, e.g. `"Stokes"`, `"Clift"`, `"Morrison"`. When `None`, the best available method is selected automatically.
+</ParamField>
+
+**Returns** `Cd` (float) — drag coefficient, dimensionless.
+
+### `drag_sphere_methods`
+
+```python
+drag_sphere_methods(Re, check_ranges=True) -> list[str]
+```
+
+Returns a list of method names that are valid at the given Reynolds number. When `check_ranges=True`, only methods whose stated Re range includes the given value are returned.
+
+```python
+from fluids import drag_sphere, drag_sphere_methods
+
+Re = 1000
+methods = drag_sphere_methods(Re=Re)
+print('Available:', methods)
+
+# Default (best) method
+Cd = drag_sphere(Re=Re)
+print(f'Cd = {Cd:.4f}')
+
+# Explicitly specify a correlation
+Cd_clift = drag_sphere(Re=Re, Method='Clift')
+print(f'Cd (Clift) = {Cd_clift:.4f}')
+```
+
+---
+
+## Correlation Methods
+
+All correlation functions accept a single `Re` (float) argument and return `Cd` (float) unless noted. The table below summarises each correlation, its Re range, and the reference application.
+
+<Accordion title="Stokes — creeping flow (Re ≤ 0.3)">
+
+```python
+Stokes(Re) -> float
+```
+
+The classical analytical result for creeping-flow drag:
+
+```
+Cd = 24 / Re
+```
+
+Valid for Re ≤ 0.3. Used as the Stokes-law settling velocity baseline.
+
+```python
+from fluids import Stokes
+print(Stokes(0.1))   # → 240.0
+```
+
+</Accordion>
+
+<Accordion title="Barati — general sphere (Re ≤ 2×10⁵)">
+
+```python
+Barati(Re) -> float
+```
+
+A five-term hyperbolic tangent expression (Barati et al., 2014) fitted to experimental drag data. Considered highly accurate over the moderate Re range.
+
+```python
+from fluids import Barati
+print(Barati(200.))   # → 0.7682
+```
+
+</Accordion>
+
+<Accordion title="Barati_high — extended range (Re ≤ 1×10⁶)">
+
+```python
+Barati_high(Re) -> float
+```
+
+The wider-range companion model from the same authors. Re values above 1×10⁶ are capped at 1×10⁶.
+
+```python
+from fluids import Barati_high
+print(Barati_high(200.))   # → 0.7731
+```
+
+</Accordion>
+
+<Accordion title="Rouse — classical formula (Re ≤ 2×10⁵)">
+
+```python
+Rouse(Re) -> float
+```
+
+`Cd = 24/Re + 3/Re^0.5 + 0.34`. Widely cited in sediment transport literature (Rouse, 1938).
+
+```python
+from fluids import Rouse
+print(Rouse(200.))   # → 0.6721
+```
+
+</Accordion>
+
+<Accordion title="Engelund_Hansen — sediment transport (Re ≤ 2×10⁵)">
+
+```python
+Engelund_Hansen(Re) -> float
+```
+
+`Cd = 24/Re + 1.5`. Originates from the Engelund–Hansen bedload transport monograph (1967).
+
+```python
+from fluids import Engelund_Hansen
+print(Engelund_Hansen(200.))   # → 1.62
+```
+
+</Accordion>
+
+<Accordion title="Clift_Gauvin — smooth sphere, wide range (Re ≤ 2×10⁵)">
+
+```python
+Clift_Gauvin(Re) -> float
+```
+
+`Cd = (24/Re)(1 + 0.152·Re^0.677) + 0.417 / (1 + 5070·Re^{-0.94})`. Developed for smooth spheres over a wide range (Clift & Gauvin, 1970).
+
+```python
+from fluids import Clift_Gauvin
+print(Clift_Gauvin(200.))   # → 0.7905
+```
+
+</Accordion>
+
+<Accordion title="Morsi_Alexander — piecewise correlation (Re ≤ 2×10⁵)">
+
+```python
+Morsi_Alexander(Re) -> float
+```
+
+An eight-piece piecewise polynomial correlation covering Re from below 0.1 to 50,000 (Morsi & Alexander, 1972). Commonly used in CFD particle tracking.
+
+```python
+from fluids import Morsi_Alexander
+print(Morsi_Alexander(200))   # → 0.7866
+```
+
+</Accordion>
+
+<Accordion title="Graf — natural sediment (Re ≤ 2×10⁵)">
+
+```python
+Graf(Re) -> float
+```
+
+`Cd = 24/Re + 7.3/(1 + Re^0.5) + 0.25`. From Graf's hydraulics of sediment transport text (1984).
+
+```python
+from fluids import Graf
+print(Graf(200.))   # → 0.8521
+```
+
+</Accordion>
+
+<Accordion title="Flemmer_Banks — moderate Re (Re ≤ 2×10⁵)">
+
+```python
+Flemmer_Banks(Re) -> float
+```
+
+`Cd = (24/Re) · 10^E`, where E is an exponential correction factor (Flemmer & Banks, 1986).
+
+```python
+from fluids import Flemmer_Banks
+print(Flemmer_Banks(200.))   # → 0.7849
+```
+
+</Accordion>
+
+<Accordion title="Khan_Richardson — particle in liquid (Re ≤ 2×10⁵)">
+
+```python
+Khan_Richardson(Re) -> float
+```
+
+`Cd = (2.49·Re^{-0.328} + 0.34·Re^{0.067})^{3.18}`. Developed for solid spheres in liquids (Khan & Richardson, 1987).
+
+```python
+from fluids import Khan_Richardson
+print(Khan_Richardson(200.))   # → 0.7748
+```
+
+</Accordion>
+
+<Accordion title="Swamee_Ojha — all regimes (Re ≤ 1.5×10⁵)">
+
+```python
+Swamee_Ojha(Re) -> float
+```
+
+A composite formula that spans all flow regimes in a single smooth expression (Swamee & Ojha, 1991). Valid up to Re = 1.5×10⁵.
+
+```python
+from fluids import Swamee_Ojha
+print(Swamee_Ojha(200.))   # → 0.8490
+```
+
+</Accordion>
+
+<Accordion title="Yen — suspended solids (Re ≤ 2×10⁵)">
+
+```python
+Yen(Re) -> float
+```
+
+`Cd = (24/Re)(1 + 0.15·Re^0.5 + 0.017·Re) - 0.208/(1 + 10^4·Re^{-0.5})`. Developed for oscillating-flow sediment applications (Yen, 1992).
+
+```python
+from fluids import Yen
+print(Yen(200.))   # → 0.7823
+```
+
+</Accordion>
+
+<Accordion title="Haider_Levenspiel — sphere baseline (Re ≤ 2×10⁵)">
+
+```python
+Haider_Levenspiel(Re) -> float
+```
+
+`Cd = (24/Re)(1 + 0.1806·Re^0.6459) + 0.4251/(1 + 6880.95/Re)`. The spherical-particle form from a broader non-spherical particle study (Haider & Levenspiel, 1989).
+
+```python
+from fluids import Haider_Levenspiel
+print(Haider_Levenspiel(200.))   # → 0.7960
+```
+
+</Accordion>
+
+<Accordion title="Cheng — accurate mid-range (Re ≤ 2×10⁵)">
+
+```python
+Cheng(Re) -> float
+```
+
+`Cd = (24/Re)(1 + 0.27·Re)^0.43 + 0.47[1 - exp(-0.04·Re^0.38)]`. Well-regarded for Re in the range 0.001 to 1×10⁵ (Cheng, 2009).
+
+```python
+from fluids import Cheng
+print(Cheng(200.))   # → 0.7939
+```
+
+</Accordion>
+
+<Accordion title="Terfous — sediment (0.1 < Re ≤ 5×10⁴)">
+
+```python
+Terfous(Re) -> float
+```
+
+A five-term power-law expression for sediment settling (Terfous et al., 2013). Valid for 0.1 < Re ≤ 5×10⁴.
+
+```python
+from fluids import Terfous
+print(Terfous(200.))   # → 0.7815
+```
+
+</Accordion>
+
+<Accordion title="Mikhailov_Freire — Shanks transform (Re ≤ 118,300)">
+
+```python
+Mikhailov_Freire(Re) -> float
+```
+
+An analytical rational-fraction approximation obtained via the Shanks transform (Mikhailov & Freire, 2013). Valid for Re ≤ 118,300.
+
+```python
+from fluids import Mikhailov_Freire
+print(Mikhailov_Freire(200.))   # → 0.7514
+```
+
+</Accordion>
+
+<Accordion title="Clift — multi-range accurate (Re ≤ 1×10⁶)">
+
+```python
+Clift(Re) -> float
+```
+
+A nine-piece piecewise correlation from the classic *Bubbles, Drops, and Particles* reference (Clift, Grace & Weber, 1978). One of the most accurate correlations for a smooth sphere over the full Re range.
+
+```python
+from fluids import Clift
+print(Clift(200))   # → 0.7756
+```
+
+</Accordion>
+
+<Accordion title="Ceylan — Newtonian fluid (0.1 < Re ≤ 1×10⁶)">
+
+```python
+Ceylan(Re) -> float
+```
+
+A six-term exponential model for rigid or deformable particles in Newtonian fluids (Ceylan et al., 2001). Valid for 0.1 < Re ≤ 1×10⁶.
+
+```python
+from fluids import Ceylan
+print(Ceylan(200.))   # → 0.7817
+```
+
+</Accordion>
+
+<Accordion title="Almedeij — piecewise asymptotic (Re ≤ 1×10⁶)">
+
+```python
+Almedeij(Re) -> float
+```
+
+A composite asymptotic expression matching the wide experimental drag trend (Almedeij, 2008). Valid for Re ≤ 1×10⁶.
+
+```python
+from fluids import Almedeij
+print(Almedeij(200.))   # → 0.7115
+```
+
+</Accordion>
+
+<Accordion title="Morrison — very wide range (Re ≤ 1×10⁶)">
+
+```python
+Morrison(Re) -> float
+```
+
+A four-term continuous expression from Morrison's fluid mechanics textbook (2013). Covers the full range Re ≤ 1×10⁶ without piecewise branching.
+
+```python
+from fluids import Morrison
+print(Morrison(200.))   # → 0.7677
+```
+
+</Accordion>
+
+<Accordion title="Song_Xu — non-spherical particles (0.001 < Re ≤ 100)">
+
+```python
+Song_Xu(Re, sphericity=1.0, S=1.0) -> float
+```
+
+Developed with experimental data for spheres, cubes, and cylinders. Accepts a sphericity factor and a projected-area ratio to handle non-spherical geometry (Song et al., 2017). Claims 3.52% relative error over 336 test data points.
+
+**Additional parameters:**
+
+<ParamField path="sphericity" type="float" default="1.0">
+  Sphericity of the particle (1.0 = perfect sphere). Dimensionless.
+</ParamField>
+
+<ParamField path="S" type="float" default="1.0">
+  Ratio of the equivalent sphere surface area to the projected area in the settling direction. Dimensionless.
+</ParamField>
+
+```python
+from fluids import Song_Xu
+# Cube-like particle with sphericity ~0.806
+Cd = Song_Xu(Re=30., sphericity=0.806, S=1.0)
+print(f'Cd = {Cd:.4f}')
+```
+
+</Accordion>
+
+---
+
+## Terminal Velocity
+
+### `v_terminal`
+
+```python
+v_terminal(D, rhop, rho, mu, Method=None) -> float
+```
+
+Calculates the terminal (settling) velocity of a sphere falling under gravity in a fluid. The Stokes-law analytical result is attempted first; if the resulting Reynolds number is not in the laminar regime, a numerical solver is used.
+
+<ParamField path="D" type="float" required>
+  Diameter of the sphere [m].
+</ParamField>
+
+<ParamField path="rhop" type="float" required>
+  Particle density [kg/m³].
+</ParamField>
+
+<ParamField path="rho" type="float" required>
+  Density of the surrounding fluid [kg/m³].
+</ParamField>
+
+<ParamField path="mu" type="float" required>
+  Dynamic viscosity of the surrounding fluid [Pa·s].
+</ParamField>
+
+<ParamField path="Method" type="str" default="None">
+  Named drag correlation to use. Defaults to the automatic Barati/Barati_high selection.
+</ParamField>
+
+**Returns** `v_t` (float) — terminal velocity [m/s].
+
+```python
+from fluids import v_terminal
+
+# 1 mm quartz grain settling in water at 20°C
+V_t = v_terminal(D=1e-3, rhop=2650., rho=1000., mu=1e-3)
+print(f'Terminal velocity: {V_t:.4f} m/s')
+
+# Fine dust particle (70 µm) settling in air
+V_air = v_terminal(D=70e-6, rhop=2600., rho=1.2, mu=1.8e-5)
+print(f'Terminal velocity in air: {V_air:.4f} m/s')
+```
+
+<Note>
+For Re &gt; 1×10⁶ (extremely large or fast particles) no valid correlation is available and the solver will raise an exception. Verify that your particle diameter and densities are physically reasonable before calling this function.
+</Note>
+
+---
+
+### `time_v_terminal_Stokes`
+
+```python
+time_v_terminal_Stokes(D, rhop, rho, mu, V0, tol=1e-14) -> float
+```
+
+Calculates the time required for a particle in the **Stokes regime only** to reach terminal velocity, starting from an initial velocity `V0`. Because true terminal velocity is reached asymptotically, `tol` sets how close (fractionally) to terminal velocity is considered "reached."
+
+<ParamField path="V0" type="float" required>
+  Initial velocity of the particle [m/s].
+</ParamField>
+
+<ParamField path="tol" type="float" default="1e-14">
+  Fractional tolerance — the target velocity is `V_term × (1 ± tol)`. Values larger than 0.01 raise an exception.
+</ParamField>
+
+**Returns** `t` (float) — time to reach terminal velocity [s].
+
+```python
+from fluids import time_v_terminal_Stokes
+
+# Sub-micron particle released from rest in air
+t = time_v_terminal_Stokes(D=1e-7, rhop=2200., rho=1.2, mu=1.78e-5, V0=1)
+print(f'Time to terminal: {t:.3e} s')
+```
+
+---
+
+### `integrate_drag_sphere`
+
+```python
+integrate_drag_sphere(D, rhop, rho, mu, t, V=0,
+                      Method=None, distance=False) -> float | tuple[float, float]
+```
+
+Integrates the velocity (and optionally the distance) of a sphere over a time interval `t`, accounting for the full drag–gravity force balance. An analytical Stokes-regime solution is used automatically when the flow is laminar; otherwise `scipy.integrate.odeint` is called.
+
+<ParamField path="t" type="float" required>
+  Total integration time [s].
+</ParamField>
+
+<ParamField path="V" type="float" default="0">
+  Initial velocity of the particle [m/s].
+</ParamField>
+
+<ParamField path="distance" type="bool" default="False">
+  If `True`, return a `(velocity, distance)` tuple instead of velocity only.
+</ParamField>
+
+**Returns** `v` (float) — velocity after time `t` [m/s], or `(v, x)` if `distance=True` where `x` is distance traveled [m].
+
+```python
+from fluids import integrate_drag_sphere
+
+# 1 mm sphere launched upward at 30 m/s, integrate for 0.5 s
+v_final, x_total = integrate_drag_sphere(
+    D=0.001, rhop=2200., rho=1.2, mu=1.78e-5,
+    t=0.5, V=30, distance=True
+)
+print(f'Final velocity: {v_final:.2f} m/s')
+print(f'Distance traveled: {x_total:.2f} m')
+```
+
+<Tip>
+For Stokes-regime particles (Re &lt; 0.01 at both start and end), `integrate_drag_sphere` uses the analytical closed-form solution and runs much faster than the ODE integrator path. The regime is detected automatically.
+</Tip>

@@ -1,72 +1,117 @@
 {
   "$schema": "https://mintlify.com/docs.json",
-  "theme": "mint",
-  "name": "Mintlify Starter Kit",
+  "name": "fluids",
+  "theme": "palm",
   "colors": {
-    "primary": "#16A34A",
-    "light": "#07C983",
-    "dark": "#15803D"
+    "primary": "#fbd342",
+    "light": "#3b73a4",
+    "dark": "#e4e3de"
   },
-  "favicon": "/favicon.svg",
-  "navigation": {
-    "pages": [
-      {
-        "group": "Getting Started",
-        "pages": [
-          "index",
-          "quickstart"
-        ]
-      }
-    ],
-    "global": {
-      "anchors": [
-        {
-          "anchor": "Documentation",
-          "href": "https://mintlify.com/docs",
-          "icon": "book-open-cover"
-        },
-        {
-          "anchor": "Blog",
-          "href": "https://mintlify.com/blog",
-          "icon": "newspaper"
-        }
-      ]
-    }
-  },
+  "favicon": "https://media.brand.dev/284de1db-b2b7-4520-9290-e2e3f6e34ded.png",
   "logo": {
-    "light": "/logo/light.svg",
-    "dark": "/logo/dark.svg"
+    "light": "https://media.brand.dev/9e9403b8-e6bc-475f-a1fb-ccef99f570ea.svg",
+    "dark": "https://media.brand.dev/9e9403b8-e6bc-475f-a1fb-ccef99f570ea.svg"
   },
   "navbar": {
-    "links": [
-      {
-        "label": "Support",
-        "href": "mailto:hi@mintlify.com"
-      }
-    ],
     "primary": {
-      "type": "button",
-      "label": "Dashboard",
-      "href": "https://app.mintlify.com"
+      "type": "github",
+      "href": "https://github.com/CalebBell/fluids"
     }
-  },
-  "contextual": {
-    "options": [
-      "copy",
-      "view",
-      "chatgpt",
-      "claude",
-      "perplexity",
-      "mcp",
-      "cursor",
-      "vscode"
-    ]
   },
   "footer": {
     "socials": {
-      "x": "https://x.com/mintlify",
-      "github": "https://github.com/mintlify",
-      "linkedin": "https://linkedin.com/company/mintlify"
+      "github": "https://github.com/CalebBell/fluids"
     }
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Guide",
+        "groups": [
+          {
+            "group": "Getting Started",
+            "pages": [
+              "introduction",
+              "installation",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "guides/units-and-si",
+              "guides/dimensionless-numbers",
+              "guides/numpy-numba"
+            ]
+          },
+          {
+            "group": "Worked Examples",
+            "pages": [
+              "guides/pipe-flow-example",
+              "guides/compressible-flow-example",
+              "guides/two-phase-flow-example"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Pipe & Fittings",
+            "pages": [
+              "api/friction",
+              "api/fittings",
+              "api/piping"
+            ]
+          },
+          {
+            "group": "Flow & Pressure",
+            "pages": [
+              "api/compressible",
+              "api/two-phase",
+              "api/two-phase-voidage",
+              "api/open-flow"
+            ]
+          },
+          {
+            "group": "Equipment",
+            "pages": [
+              "api/pump",
+              "api/control-valve",
+              "api/flow-meter",
+              "api/safety-valve",
+              "api/filters",
+              "api/jet-pump"
+            ]
+          },
+          {
+            "group": "Particles & Solids",
+            "pages": [
+              "api/drag",
+              "api/particle-size-distribution",
+              "api/saltation",
+              "api/separator"
+            ]
+          },
+          {
+            "group": "Packed & Mixed Systems",
+            "pages": [
+              "api/packed-bed",
+              "api/packed-tower",
+              "api/mixing",
+              "api/geometry"
+            ]
+          },
+          {
+            "group": "Environment & Atmosphere",
+            "pages": [
+              "api/atmosphere",
+              "api/core"
+            ]
+          }
+        ]
+      }
+    ]
   }
 }
