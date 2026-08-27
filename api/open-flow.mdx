@@ -314,3 +314,33 @@ print(f'Recovered n = {n_back:.4f}')
 <Tip>
 Use `n_Manning_to_C_Chezy` when tabulated Manning's `n` values are available but a Chezy-based solver requires `C` as input. The conversion depends on `Rh`, so it changes along a channel if the flow depth varies.
 </Tip>
+
+---
+
+## Manning's n Reference Data
+
+The module exports four nested dictionaries of published Manning's roughness coefficient ranges (minimum, typical, maximum) for common channel linings. All values are in SI units (s/m¹/³).
+
+| Object | Contents |
+|--------|----------|
+| `n_natural` | Natural channels — major streams, flood plains, minor streams |
+| `n_excavated_dredged` | Excavated and dredged channels — earth, rock cuts, channels not maintained |
+| `n_lined_built` | Lined or built-up channels — metal, cement, wood, concrete |
+| `n_closed_conduit` | Closed conduits flowing partly full — brass, steel, cast iron, corrugated metal, glass |
+| `n_dicts` | List of all four dicts in the order `[n_natural, n_excavated_dredged, n_lined_built, n_closed_conduit]` |
+
+Each dictionary entry maps a material category to a subcategory and then to a `(min, typical, max)` tuple of Manning's `n` values.
+
+```python
+from fluids.open_flow import n_closed_conduit, n_lined_built, n_natural, n_dicts
+
+# Look up Manning's n range for smooth concrete
+print(n_lined_built['Concrete']['Trowel finish'])  # (0.011, 0.013, 0.015)
+
+# Iterate all categories to find a matching entry
+for d in n_dicts:
+    for category, subcats in d.items():
+        for name, (lo, mid, hi) in subcats.items():
+            if 'smooth steel' in name.lower():
+                print(f'{name}: n = {lo}–{hi}')
+```

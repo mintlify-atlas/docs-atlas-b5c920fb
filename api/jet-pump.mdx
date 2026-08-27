@@ -1,7 +1,7 @@
 ---
-title: "Jet Pump (Ejector) Calculations — fluids.jet_pump"
+title: "Jet Pump and Ejector Design Functions in fluids.jet_pump"
 sidebarTitle: "Jet Pump"
-description: "Reference for jet pump and ejector design functions in fluids.jet_pump — efficiency, pressure ratio, and flow ratio calculations for liquid-jet and gas-jet ejectors."
+description: "fluids.jet_pump reference: liquid jet pump design, ancillary solver, and four vacuum air leakage correlations for steam ejector system sizing."
 ---
 
 A jet pump (or ejector) uses a high-pressure motive (primary) fluid to entrain and accelerate a low-pressure secondary fluid through momentum exchange in a mixing chamber. The combined stream then passes through a diffuser where kinetic energy is converted back to pressure, allowing the secondary fluid to be discharged at a pressure higher than its inlet. Jet pumps have no moving parts and are widely used in vacuum systems, pumping corrosive or abrasive fluids, and process applications where a high-pressure motive stream is available. The `fluids.jet_pump` module also includes vacuum system air-leakage correlations needed to size ejector systems.
@@ -155,36 +155,6 @@ print(f'Primary inlet pressure: {P1/1e3:.1f} kPa')
 # Primary inlet pressure: 426.4 kPa
 ```
 
-### `liquid_jet_pump_pressure_ratio`
-
-```python
-liquid_jet_pump_pressure_ratio(
-    rhop, rhos, Km, Kd, Ks, Kp,
-    d_nozzle=None, d_mixing=None, d_diffuser=None,
-    Qp=None, Qs=None,
-    P1=None, P2=None, P5=None,
-    nozzle_retracted=True
-)
-```
-
-Calculates the pressure ratio N or solves for one of P1, P2, or P5 given the other two. All geometric and flow parameters must be fully specified; only one pressure may be `None`. Returns either the pressure ratio N (if all pressures are specified) or a dict with the three pressures.
-
-```python
-from fluids.jet_pump import liquid_jet_pump_pressure_ratio
-
-result = liquid_jet_pump_pressure_ratio(
-    rhop=998., rhos=1098.,
-    Km=0.186, Kd=0.12, Ks=0.11, Kp=0.04,
-    d_nozzle=0.02238, d_mixing=0.045,
-    d_diffuser=1000.0,
-    Qs=0.01, Qp=0.01,
-    P1=426256, P2=133600,
-    P5=None,  # solve for discharge pressure
-    nozzle_retracted=False
-)
-print(f"Discharge pressure P5: {result['P5']/1e3:.1f} kPa")
-```
-
 ## Vacuum System Air Leakage
 
 Steam ejectors and vacuum pumps used to evacuate process vessels must handle air that leaks in through seals and fittings. These correlations estimate the expected leakage rate for system sizing.
@@ -219,7 +189,7 @@ Estimates air leakage into a vacuum vessel using the Ryans-Croll (1981) correlat
 vacuum_air_leakage_Seider(V: float, P: float, P_atm: float = 101325.0) -> float
 ```
 
-Estimates air leakage using the Seider correlation. Internally based on fits to the HEI-2633 data, suitable for vessels where detailed seal quality data is unavailable.
+Estimates air leakage using the Seider correlation, suitable for vessels where detailed seal quality data is unavailable.
 
 $$W = 5 + \left[0.0298 + 0.03088\ln P_v - 0.0005733(\ln P_v)^2\right] V^{0.66}$$
 

@@ -1,7 +1,7 @@
 ---
-title: "Packed Bed Pressure Drop — fluids.packed_bed"
+title: "Packed Bed Pressure Drop Correlations — fluids Python"
 sidebarTitle: "Packed Bed"
-description: "Reference for packed bed and fixed bed pressure drop correlations in fluids.packed_bed — Ergun, Kozeny-Carman, Carman-Kozeny, and 10+ other methods for gas and liquid flow."
+description: "Packed bed pressure drop correlations in fluids.packed_bed — Ergun, Erdim-Akgiray-Demir, Harrison-Brunner-Hecker, and 10+ methods with voidage functions."
 ---
 
 The `fluids.packed_bed` module provides over a dozen peer-reviewed correlations for computing pressure drop across beds of packed spheres, as well as three correlations for estimating bed voidage from particle and tube geometry. These correlations are essential for the design of fixed-bed reactors, adsorbers, dryers, and catalyst beds in chemical, nuclear, and environmental engineering. All correlations share the same parameter convention — particle diameter `dp`, bed voidage `voidage`, superficial velocity `vs`, fluid density `rho`, viscosity `mu`, and optional bed length `L` — making it straightforward to compare predictions across methods.

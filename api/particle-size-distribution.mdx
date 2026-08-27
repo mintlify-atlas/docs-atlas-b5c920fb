@@ -1,7 +1,7 @@
 ---
-title: "Particle Size Distributions — fluids.particle_size_distribution"
+title: "Particle Size Distributions in fluids — PSD Classes"
 sidebarTitle: "PSD"
-description: "Reference for particle size distribution classes and PDF/CDF functions in fluids — lognormal, Rosin-Rammler, Gates-Gaudin-Schuhman, and discrete distributions with full basis conversion."
+description: "Particle size distribution classes in fluids — lognormal, Rosin-Rammler, Gates-Gaudin-Schuhman discrete PSD with number, area, and volume basis conversion."
 ---
 
 The `fluids.particle_size_distribution` module provides a comprehensive framework for representing, querying, and converting particle size distributions (PSDs). A PSD describes how particle mass, volume, surface area, or number count is distributed across diameter bins. The module supports both **discrete PSDs** (from sieve analysis or laser diffraction instruments) and **continuous parametric models** (lognormal, Rosin-Rammler, Gates-Gaudin-Schuhman), with automatic conversion between number, length, area, and volume/mass bases. Standard industrial sieve series (ASTM E11, ISO 3310-1) are included as built-in data.
@@ -15,7 +15,7 @@ The `ParticleSizeDistribution` class represents a measured distribution defined 
 ### Constructor
 
 ```python
-ParticleSizeDistribution(ds, fractions, order=3, cdf=False, monotonic=True)
+ParticleSizeDistribution(ds, fractions, cdf=False, order=3, monotonic=True)
 ```
 
 <ParamField path="ds" type="list[float]" required>
@@ -26,12 +26,12 @@ ParticleSizeDistribution(ds, fractions, order=3, cdf=False, monotonic=True)
   Fractional quantity in each bin. Interpreted according to `order`. If they do not sum to 1.0 and `cdf=False`, they are normalised automatically — allowing raw counts or flow rates to be passed directly.
 </ParamField>
 
-<ParamField path="order" type="int" default="3">
-  Basis of the input fractions: 0 = number, 1 = length, 2 = area, 3 = volume/mass.
-</ParamField>
-
 <ParamField path="cdf" type="bool" default="False">
   If `True`, `fractions` is treated as a cumulative distribution (ending at 1.0) and is converted to incremental fractions automatically.
+</ParamField>
+
+<ParamField path="order" type="int" default="3">
+  Basis of the input fractions: 0 = number, 1 = length, 2 = area, 3 = volume/mass.
 </ParamField>
 
 <ParamField path="monotonic" type="bool" default="True">
@@ -53,9 +53,7 @@ ParticleSizeDistribution(ds, fractions, order=3, cdf=False, monotonic=True)
 
 ### Key Methods
 
-**`dn(fraction, n=None)`** — returns the diameter below which `fraction` of the distribution falls (in basis `n`). For example, `dn(0.5)` gives the volume-median diameter.
-
-**`d10`, `d50`, `d90`** — shorthand properties for the 10th, 50th, and 90th percentile diameters in the distribution's default basis.
+**`dn(fraction, n=None)`** — returns the diameter below which `fraction` of the distribution falls (in basis `n`). For example, `dn(0.1)` gives the d10, `dn(0.5)` gives the volume-median diameter (d50), and `dn(0.9)` gives the d90.
 
 **`mean_size(p, q)`** — generalized mean diameter D(p, q) per ISO 9276-2.
 
@@ -74,9 +72,9 @@ fractions = [0.05, 0.10, 0.20, 0.30, 0.25, 0.10]
 
 psd = ParticleSizeDistribution(ds=ds, fractions=fractions)
 
-print(f'd10 = {psd.d10*1e6:.1f} µm')
-print(f'd50 = {psd.d50*1e6:.1f} µm')
-print(f'd90 = {psd.d90*1e6:.1f} µm')
+print(f'd10 = {psd.dn(0.1)*1e6:.1f} µm')
+print(f'd50 = {psd.dn(0.5)*1e6:.1f} µm')
+print(f'd90 = {psd.dn(0.9)*1e6:.1f} µm')
 print(f'VSSA = {psd.vssa:.1f} m²/m³')
 
 # PDF and CDF at a specific size
@@ -110,7 +108,7 @@ print(f'D[3,2] = {psd.mean_size(3, 2)*1e6:.1f} µm')
 
 ## Continuous PSD Models
 
-All continuous distribution classes inherit from `ParticleSizeDistributionContinuous` and expose the same interface (`pdf`, `cdf`, `dn`, `d10`, `d50`, `d90`, `mean_size`, etc.).
+All continuous distribution classes inherit from `ParticleSizeDistributionContinuous` and expose the same interface (`pdf`, `cdf`, `dn`, `mean_size`, `vssa`, etc.). Use `dn(0.1)`, `dn(0.5)`, and `dn(0.9)` for the d10, d50, and d90 percentile diameters.
 
 ### `PSDLognormal`
 
@@ -144,7 +142,7 @@ Lognormal distribution. Most commonly used model for spray droplets, ground mine
 from fluids import PSDLognormal
 
 psd = PSDLognormal(d_characteristic=200e-6, s=0.5)
-print(f'd50  = {psd.d50*1e6:.1f} µm')
+print(f'd50  = {psd.dn(0.5)*1e6:.1f} µm')
 print(f'CDF at 100 µm: {psd.cdf(100e-6):.3f}')
 print(f'PDF at 200 µm: {psd.pdf(200e-6):.2f}')
 print(f'D[3,2] Sauter mean = {psd.mean_size(3,2)*1e6:.1f} µm')
@@ -160,7 +158,7 @@ PSDRosinRammler(k, m, order=3, d_min=None, d_max=None)
 
 Rosin-Rammler (also called Weibull) distribution. Widely used in grinding, crushing, and milling size characterisation. The CDF is:
 
-```
+```text
 Q(d) = 1 - exp(-(d/k)^m)
 ```
 
@@ -176,7 +174,7 @@ Q(d) = 1 - exp(-(d/k)^m)
 from fluids import PSDRosinRammler
 
 psd = PSDRosinRammler(k=200e-6, m=2.5)
-print(f'd50  = {psd.d50*1e6:.1f} µm')
+print(f'd50  = {psd.dn(0.5)*1e6:.1f} µm')
 print(f'CDF at 150 µm: {psd.cdf(150e-6):.3f}')
 ```
 
@@ -190,7 +188,7 @@ PSDGatesGaudinSchuhman(d_characteristic, m, order=3, d_min=None, d_max=None)
 
 Gates-Gaudin-Schuhman (GGS) power-law model. Commonly applied to comminution (crushing and grinding) products. The CDF is:
 
-```
+```text
 Q(d) = (d / d_characteristic)^m   for d ≤ d_characteristic, else 1
 ```
 
@@ -206,7 +204,7 @@ Q(d) = (d / d_characteristic)^m   for d ≤ d_characteristic, else 1
 from fluids import PSDGatesGaudinSchuhman
 
 psd = PSDGatesGaudinSchuhman(d_characteristic=1e-3, m=2.3)
-print(f'd50  = {psd.d50*1e6:.1f} µm')
+print(f'd50  = {psd.dn(0.5)*1e6:.1f} µm')
 print(f'CDF at 200 µm: {psd.cdf(200e-6):.4f}')
 ```
 
@@ -228,7 +226,7 @@ from fluids import PSDCustom
 # Use scipy's lognorm distribution
 dist = lognorm(s=0.5, scale=200e-6)
 psd = PSDCustom(dist, d_excessive=5e-3)
-print(f'd50 = {psd.d50*1e6:.1f} µm')
+print(f'd50 = {psd.dn(0.5)*1e6:.1f} µm')
 ```
 
 ---
@@ -248,7 +246,7 @@ ds        = [10e-6, 25e-6, 50e-6, 100e-6, 200e-6, 400e-6]
 fractions = [0.02,  0.08,  0.20,  0.35,   0.25,   0.10]
 
 psd = PSDInterpolated(ds=ds, fractions=fractions)
-print(f'd50  = {psd.d50*1e6:.1f} µm')
+print(f'd50  = {psd.dn(0.5)*1e6:.1f} µm')
 print(f'PDF at 60 µm: {psd.pdf(60e-6):.2f}')
 ```
 

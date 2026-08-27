@@ -1,7 +1,7 @@
 ---
-title: "Gas-Liquid Separator Design — fluids.separator"
+title: "Gas-Liquid Knockout Drum Design — fluids.separator"
 sidebarTitle: "Separator"
-description: "Reference for gas-liquid separator sizing functions in fluids.separator — knockout drums, cyclone separators, and mist extractors for oil and gas processing applications."
+description: "Gas-liquid separator sizing in fluids.separator — Souders-Brown equation, Watkins K-factor chart, and York demister K correlation for knockout drum design."
 ---
 
 Gas-liquid separators are pressure vessels designed to disengage liquid droplets from a gas stream by allowing droplets to settle or coalesce under gravity or centrifugal force. They are ubiquitous in oil and gas processing, petrochemical facilities, steam systems, and compressor suction scrubbers. The `fluids.separator` module implements the **Souders-Brown** design methodology — the industry-standard approach for sizing two-phase knockout drums and flash vessels — along with empirical `K` factor correlations for both bare vessels and those fitted with wire-mesh mist eliminators (demisters).
@@ -12,7 +12,7 @@ Gas-liquid separators are pressure vessels designed to disengage liquid droplets
 
 All separator functions in this module are built around the Souders-Brown equation:
 
-```
+```text
 v_max = K_SB · √((ρL − ρG) / ρG)
 ```
 
@@ -53,7 +53,7 @@ print(f'Maximum vapor velocity: {v_max:.4f} m/s')
 ```
 
 <Note>
-`v_Sounders_Brown` (with the alternative spelling) is provided as an alias for backward compatibility and produces identical results.
+`v_Sounders_Brown` (alternative spelling) is provided as a backward-compatible alias and produces identical results.
 </Note>
 
 ---
@@ -150,7 +150,7 @@ print(f'Max vapor velocity: {v:.4f} m/s')
 
 # Compare bare drum vs demister at low pressure (15 psia = 103.4 kPa)
 from fluids.constants import psi
-K_low_bare   = K_separator_Watkins(x=0.9, rhol=800., rhog=5.)
+K_low_bare   = K_separator_Watkins(x=0.9, rhol=800., rhog=5., method='spline')
 K_low_demist = K_separator_demister_York(P=15*psi)
 print(f'Bare drum K: {K_low_bare:.4f} m/s  |  Demister K: {K_low_demist:.4f} m/s')
 ```
@@ -165,7 +165,7 @@ K_Souders_Brown_theoretical(D, Cd, g=9.80665) -> float
 
 Converts a known drag coefficient and design droplet diameter into a theoretical Souders-Brown K factor, using the terminal velocity relationship directly. This bypasses the empirical chart correlations and is useful when the design droplet size is specified (e.g., from a mist eliminator specification or a droplet-size calculation).
 
-```
+```text
 K_SB = √(4·g·D / (3·Cd))
 ```
 
@@ -184,7 +184,7 @@ K_SB = √(4·g·D / (3·Cd))
 **Returns** `K` (float) — theoretical Souders-Brown K factor [m/s].
 
 <Note>
-`K_Sounders_Brown_theoretical` (alternative spelling) is provided as an alias and produces identical results.
+`K_Sounders_Brown_theoretical` (alternative spelling) is provided as a backward-compatible alias and produces identical results.
 </Note>
 
 ### Iterative Terminal Velocity Calculation

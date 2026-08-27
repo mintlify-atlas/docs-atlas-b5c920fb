@@ -1,7 +1,7 @@
 ---
-title: "Pump and Motor Efficiency Functions — fluids.pump"
+title: "Pump and Motor Efficiency Functions in fluids.pump"
 sidebarTitle: "Pump"
-description: "Reference for pump efficiency, motor efficiency, VFD efficiency, specific speed, and synchronous speed functions in fluids.pump — includes CSA motor efficiency standards."
+description: "fluids.pump reference: pump and motor efficiency correlations, VFD efficiency, CSA motor standards, specific speed, synchronous speed, and current draw."
 ---
 
 The `fluids.pump` module provides correlations and lookup-table functions for estimating the efficiency of centrifugal pumps, electric motors, and variable-frequency drives (VFDs), along with utilities for pump selection such as specific speed, synchronous motor speed, and current draw. All power quantities use SI units (watts), flow rates use m³/s, and pressures use Pa unless otherwise noted.
@@ -29,7 +29,7 @@ from fluids import Corripio_pump_efficiency
 
 eta = Corripio_pump_efficiency(Q=0.01)  # 10 L/s
 print(f'Pump efficiency: {eta:.2%}')
-# Pump efficiency: 62.56%
+# Pump efficiency: 59.29%
 ```
 
 <Note>
@@ -114,15 +114,15 @@ from fluids import Corripio_motor_efficiency, CSA_motor_efficiency, motor_round_
 # 10 kW motor
 eta_motor = Corripio_motor_efficiency(P=10000)
 print(f'Motor efficiency (Corripio): {eta_motor:.2%}')
-# Motor efficiency (Corripio): 84.82%
+# Motor efficiency (Corripio): 87.05%
 
 eta_csa = CSA_motor_efficiency(P=10000, closed=True, poles=4)
 print(f'CSA efficiency (10 kW, 4-pole, closed): {eta_csa:.2%}')
-# CSA efficiency (10 kW, 4-pole, closed): 89.50%
+# CSA efficiency (10 kW, 4-pole, closed): 90.52%
 
 P_standard = motor_round_size(P=9500)
 print(f'Standard motor size: {P_standard:.0f} W ({P_standard/745.7:.1f} hp)')
-# Standard motor size: 11184 W (15.0 hp)
+# Standard motor size: 11185 W (15.0 hp)
 ```
 
 <Tip>

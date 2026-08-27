@@ -1,7 +1,7 @@
 ---
-title: "SI Units and Unit Conversion in fluids"
+title: "Using SI Units and pint for Unit-Aware Calculations"
 sidebarTitle: "Units & SI"
-description: "All fluids functions accept and return SI base units. Use fluids.units for pint-aware wrappers that enforce unit correctness and enable automatic conversion."
+description: "fluids uses SI base units by default. The fluids.units module adds pint-aware wrappers for unit checking and automatic conversion between unit systems."
 ---
 
 Every function in fluids is designed around a single, consistent convention: inputs and outputs use SI base units. Velocities are in m/s, pressures in Pa, lengths in m, densities in kg/m³, and temperatures in K. This makes it easy to compose functions together without worrying about hidden unit conversions — but it also means engineers working in imperial or other unit systems need a bridge. The `fluids.units` submodule provides exactly that, wrapping every fluids function with `pint`-aware unit handling so you can pass quantities with explicit units and get unit-aware results back.
@@ -56,16 +56,13 @@ import fluids.units
 from fluids.units import *
 ```
 
-When using `fluids.units`, the module exposes a pre-built unit registry as `u`. You can also bring in your own `pint.UnitRegistry`:
+When using `fluids.units`, the module exposes a pre-built pint unit registry as `u`. Always use this `u` object to create quantities — do not create a separate `pint.UnitRegistry()`, as mixing registries raises pint compatibility errors.
 
 ```python
 from fluids.units import *
-import pint
 
-ureg = pint.UnitRegistry()
-
-# Friction factor with explicit dimensionless pint Quantities
-fd = friction_factor(Re=100000 * ureg.dimensionless, eD=1e-4 * ureg.dimensionless)
+# Friction factor — pass dimensionless pint Quantities using the built-in 'u'
+fd = friction_factor(Re=100000 * u.dimensionless, eD=1e-4 * u.dimensionless)
 print(fd)          # 0.0179... dimensionless
 print(type(fd))    # <class 'pint.quantity.Quantity'>
 ```
@@ -74,15 +71,12 @@ The wrappers respect all optional argument patterns. Here is a Reynolds number c
 
 ```python
 from fluids.units import *
-import pint
-
-ureg = pint.UnitRegistry()
 
 Re = Reynolds(
-    V=1.5 * ureg.meter / ureg.second,
-    D=0.01 * ureg.meter,
-    rho=1000 * ureg.kilogram / ureg.meter**3,
-    mu=1e-3 * ureg.pascal * ureg.second,
+    V=1.5 * u.meter / u.second,
+    D=0.01 * u.meter,
+    rho=1000 * u.kilogram / u.meter**3,
+    mu=1e-3 * u.pascal * u.second,
 )
 print(Re)   # 15000.0 dimensionless
 ```
@@ -93,20 +87,19 @@ The built-in unit registry exposed as `u` in `fluids.units` has `autoconvert_off
 
 ## Converting Between Unit Systems
 
-Engineers often receive data in imperial units and need to pass SI values to fluids. The pattern is straightforward: convert using pint, extract the `.magnitude`, then call the fluids function.
+Engineers often receive data in imperial units and need to pass SI values to fluids. The pattern is straightforward: convert using the built-in `u` registry from `fluids.units`, extract the `.magnitude`, then call the fluids function.
 
 ```python
-import pint
-ureg = pint.UnitRegistry()
+from fluids.units import *
 
 # Convert a 2.067-inch nominal pipe inner diameter to meters
-Di_inch = 2.067 * ureg.inch
-Di_m = Di_inch.to(ureg.meter).magnitude
+Di_inch = 2.067 * u.inch
+Di_m = Di_inch.to(u.meter).magnitude
 print(f"Di = {Di_m:.4f} m")   # Di = 0.0525 m
 
 # Convert velocity from ft/s to m/s
-V_fps = 10.0 * ureg.foot / ureg.second
-V_ms = V_fps.to(ureg.meter / ureg.second).magnitude
+V_fps = 10.0 * u.foot / u.second
+V_ms = V_fps.to(u.meter / u.second).magnitude
 print(f"V  = {V_ms:.4f} m/s") # V  = 3.0480 m/s
 
 # Now call fluids in SI
@@ -119,14 +112,11 @@ Alternatively, use `fluids.units` throughout and let pint handle all conversions
 
 ```python
 from fluids.units import *
-import pint
-
-ureg = pint.UnitRegistry()
 
 Re = Reynolds(
-    D=2.067 * ureg.inch,
-    V=10.0 * ureg.foot / ureg.second,
-    nu=1e-6 * ureg.meter**2 / ureg.second,
+    D=2.067 * u.inch,
+    V=10.0 * u.foot / u.second,
+    nu=1e-6 * u.meter**2 / u.second,
 )
 print(Re)   # dimensionless Reynolds number — no manual conversion needed
 ```

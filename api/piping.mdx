@@ -152,7 +152,6 @@ All three functions return the same `(NPS, Di, Do, t)` tuple but take the raw sc
 ```python
 from fluids.piping import NPS_lookup, Di_lookup
 from fluids.piping import NPS40, S40i, S40o, S40t
-import fluids.piping as fp
 
 # Convert mm arrays to metres for comparison (data is stored in mm)
 Dis_m = [d*1e-3 for d in S40i]

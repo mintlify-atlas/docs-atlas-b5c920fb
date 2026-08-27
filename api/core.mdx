@@ -1,10 +1,10 @@
 ---
 title: "Dimensionless Numbers and Fluid Utilities — fluids.core"
 sidebarTitle: "Core"
-description: "Reference for all 35+ dimensionless groups and fluid property utilities in fluids.core — Reynolds, Prandtl, Mach, Weber, Froude, and thermal/acoustic helper functions."
+description: "40+ dimensionless groups in fluids.core — Reynolds, Prandtl, Mach, Froude, Bejan, Eotvos, Rankine temperature conversions, and fluid property helpers."
 ---
 
-The `fluids.core` module is the central library of dimensionless groups and fundamental fluid-property utilities used throughout chemical, mechanical, and civil engineering. It provides over 35 dimensionless numbers — from the ubiquitous Reynolds and Prandtl numbers to specialist groups like the Bejan, Ohnesorge, and Morton numbers — as well as thermal diffusivity and ideal-gas speed-of-sound helpers. Functions accept SI units exclusively and return `float`. Many dimensionless groups accept multiple input combinations (e.g., either `rho`/`mu` or the kinematic viscosity `nu`) to match whatever properties are available in a given calculation context.
+The `fluids.core` module is the central library of dimensionless groups and fundamental fluid-property utilities used throughout chemical, mechanical, and civil engineering. It provides over 40 dimensionless numbers — from the ubiquitous Reynolds and Prandtl numbers to specialist groups like the Bejan, Ohnesorge, Eotvos, and Morton numbers — as well as thermal diffusivity, ideal-gas speed-of-sound helpers, gravity calculation, viscosity converters, loss coefficient converters, and a full set of temperature unit conversion functions. Functions accept SI units exclusively and return `float`. Many dimensionless groups accept multiple input combinations (e.g., either `rho`/`mu` or the kinematic viscosity `nu`) to match whatever properties are available in a given calculation context.
 
 ---
 
@@ -482,10 +482,11 @@ These numbers describe behaviour at interfaces, in dispersed-phase flows, and in
 
 <Accordion title="Bond — Bo (Eötvös number)">
 
-Ratio of gravitational to surface tension forces. Determines whether gravity or surface tension dominates the shape and behaviour of bubbles and droplets.
+Ratio of gravitational to surface tension forces. Determines whether gravity or surface tension dominates the shape and behaviour of bubbles and droplets. `Eotvos` is an alias for `Bond` and returns identical results.
 
 ```python
 Bond(rhol, rhog, sigma, L) -> float
+Eotvos(rhol, rhog, sigma, L) -> float  # alias
 ```
 
 **Bo = (ρₗ − ρ_g) g L² / σ**
@@ -691,6 +692,157 @@ Cavitation(P, Psat, rho, V) -> float
 
 </Accordion>
 
+<Accordion title="Dean — De">
+
+A modified Reynolds number for flow in a curved pipe or coil. Accounts for the secondary flow (Dean vortices) induced by centrifugal force.
+
+```python
+Dean(Re, Di, D) -> float
+```
+
+**De = Re · √(Di / D)**
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `Re` | Reynolds number in the pipe | − |
+| `Di` | Inner diameter of the pipe | m |
+| `D` | Diameter of the coil (centre-to-centre) | m |
+
+</Accordion>
+
+<Accordion title="Boiling — Bo">
+
+Ratio of heat flux to the mass flux times the latent heat. Used in forced-convection boiling heat transfer correlations.
+
+```python
+Boiling(G, q, Hvap) -> float
+```
+
+**Bo = q / (G · Hᵥₐₚ)**
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `G` | Mass flux (mass flow rate / cross-section) | kg/m²/s |
+| `q` | Heat flux | W/m² |
+| `Hvap` | Latent heat of vaporisation | J/kg |
+
+</Accordion>
+
+<Accordion title="relative_roughness">
+
+Computes the dimensionless relative roughness ε/D used in the Moody chart and Colebrook equation for friction factor estimation.
+
+```python
+relative_roughness(D, roughness=1.52e-06) -> float
+```
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `D` | Pipe inner diameter | m |
+| `roughness` | Absolute surface roughness (default: commercial steel) | m |
+
+Returns ε/D [-].
+
+</Accordion>
+
+---
+
+## Miscellaneous Utilities
+
+These functions in `fluids.core` do not fit neatly into the dimensionless group categories but are widely used alongside them.
+
+### `gravity`
+
+Computes the gravitational acceleration at a given latitude and elevation using the International Gravity Formula.
+
+```python
+gravity(latitude, H) -> float
+```
+
+| Parameter | Description | Units |
+|-----------|-------------|-------|
+| `latitude` | Geographic latitude | degrees |
+| `H` | Elevation above sea level | m |
+
+Returns local gravitational acceleration **g** in m/s².
+
+---
+
+### `nu_mu_converter`
+
+Converts between dynamic viscosity µ and kinematic viscosity ν given the fluid density.
+
+```python
+nu_mu_converter(rho, mu=None, nu=None) -> float
+```
+
+Provide exactly one of `mu` or `nu`; the other is returned. Returns µ [Pa·s] if `nu` is given, or ν [m²/s] if `mu` is given.
+
+---
+
+## Loss Coefficient Converters
+
+These utilities convert between the various representations of pipe and fitting pressure losses used throughout the `fluids` library.
+
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `K_from_f` | `K_from_f(fd, L, D)` | K = fd·L/D — loss coeff from friction factor, length, diameter |
+| `f_from_K` | `f_from_K(K, L, D)` | fd = K·D/L — friction factor from loss coeff |
+| `K_from_L_equiv` | `K_from_L_equiv(L_D, fd=0.015)` | K from equivalent L/D ratio |
+| `L_equiv_from_K` | `L_equiv_from_K(K, fd=0.015)` | L/D from loss coeff |
+| `L_from_K` | `L_from_K(K, D, fd=0.015)` | Equivalent pipe length [m] from K |
+| `dP_from_K` | `dP_from_K(K, rho, V)` | Pressure drop [Pa] = 0.5·K·ρ·V² |
+| `head_from_K` | `head_from_K(K, V, g=9.80665)` | Head loss [m] = K·V²/(2g) |
+| `head_from_P` | `head_from_P(P, rho, g=9.80665)` | Head [m] from pressure [Pa] |
+| `P_from_head` | `P_from_head(head, rho, g=9.80665)` | Pressure [Pa] from head [m] |
+
+```python
+from fluids.core import K_from_f, dP_from_K, head_from_K
+
+# 100 m of 300 mm diameter steel pipe at fd=0.018
+K = K_from_f(fd=0.018, L=100.0, D=0.3)
+print(f'K = {K:.1f}')            # K = 6.0
+
+# Pressure drop at 3 m/s in water
+dP = dP_from_K(K=K, rho=1000.0, V=3.0)
+print(f'dP = {dP:.0f} Pa')       # dP = 45000 Pa
+
+# Head loss
+h = head_from_K(K=K, V=3.0)
+print(f'head = {h:.3f} m')       # head = 2.752 m
+```
+
+---
+
+## Temperature Conversions
+
+`fluids.core` includes a complete set of temperature unit conversion functions. These were formerly part of SciPy and were moved here for convenience.
+
+| Function | Description |
+|----------|-------------|
+| `C2K(C)` | Celsius → Kelvin |
+| `K2C(K)` | Kelvin → Celsius |
+| `F2C(F)` | Fahrenheit → Celsius |
+| `C2F(C)` | Celsius → Fahrenheit |
+| `F2K(F)` | Fahrenheit → Kelvin |
+| `K2F(K)` | Kelvin → Fahrenheit |
+| `C2R(C)` | Celsius → Rankine |
+| `K2R(K)` | Kelvin → Rankine |
+| `F2R(F)` | Fahrenheit → Rankine |
+| `R2C(Ra)` | Rankine → Celsius |
+| `R2K(Ra)` | Rankine → Kelvin |
+| `R2F(Ra)` | Rankine → Fahrenheit |
+
+```python
+from fluids.core import C2K, K2C, F2C, C2F, F2K, K2F
+from fluids.core import C2R, K2R, F2R, R2C, R2K, R2F
+
+print(C2K(100))   # 373.15 K
+print(K2C(273.15))  # 0.0 °C
+print(F2C(32))    # 0.0 °C
+print(C2R(0))     # 491.67 °Ra  (0°C = 273.15 K = 491.67 °Ra)
+```
+
 ---
 
 ## Combined Example
@@ -746,18 +898,18 @@ print(f'Rayleigh:        {Ra_air:.3e}')
     `Reynolds`, `Peclet_heat`, `Peclet_mass`, `Fourier_heat`, `Fourier_mass`, `Graetz_heat`, `Schmidt`, `Lewis`, `Prandtl`
   </Card>
   <Card title="Mechanics / Dynamics" icon="gauge-high">
-    `Weber`, `Mach`, `Froude`, `Froude_densimetric`, `Euler`, `Strouhal`, `Capillary`
+    `Weber`, `Mach`, `Froude`, `Froude_densimetric`, `Euler`, `Strouhal`, `Capillary`, `Dean`
   </Card>
   <Card title="Heat / Mass Transfer" icon="temperature-half">
-    `Grashof`, `Rayleigh`, `Nusselt`, `Sherwood`, `Biot`, `Stanton`, `Eckert`, `Jakob`
+    `Grashof`, `Rayleigh`, `Nusselt`, `Sherwood`, `Biot`, `Stanton`, `Eckert`, `Jakob`, `Boiling`
   </Card>
   <Card title="Particles / Multiphase" icon="layer-group">
-    `Bond`, `Confinement`, `Morton`, `Archimedes`, `Drag`, `Stokes_number`, `Knudsen`, `Ohnesorge`, `Suratman`
+    `Bond`, `Eotvos`, `Confinement`, `Morton`, `Archimedes`, `Drag`, `Stokes_number`, `Knudsen`, `Ohnesorge`, `Suratman`
   </Card>
   <Card title="Equipment" icon="gear">
-    `Power_number`, `Hagen`, `Bejan_L`, `Bejan_p`, `Cavitation`
+    `Power_number`, `Hagen`, `Bejan_L`, `Bejan_p`, `Cavitation`, `relative_roughness`
   </Card>
   <Card title="Utilities" icon="wrench">
-    `thermal_diffusivity`, `c_ideal_gas`, `Dean`, `Boiling`, `relative_roughness`
+    `thermal_diffusivity`, `c_ideal_gas`, `gravity`, `nu_mu_converter`, `C2K`, `K2C`, `F2C`, `C2R`, `R2K`
   </Card>
 </CardGroup>

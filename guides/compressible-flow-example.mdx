@@ -1,7 +1,7 @@
 ---
-title: "Compressible Gas Flow in a Pipeline"
+title: "Compressible Gas Pipeline Flow: Isothermal and Panhandle A"
 sidebarTitle: "Compressible Flow"
-description: "Worked example solving isothermal gas flow through a natural gas pipeline using fluids.compressible — find outlet pressure given inlet conditions, pipe geometry, and mass flow rate."
+description: "Solve compressible gas pipeline flow with fluids: outlet pressure via isothermal_gas, Panhandle A transmission equation, and isentropic compressor sizing."
 ---
 
 Compressible gas flow in pipelines behaves differently from incompressible liquid flow: as pressure drops along the pipe the gas expands, its velocity increases, and the local density and friction factor both change. This example models natural gas flowing through a 4-inch steel pipeline, first with the rigorous isothermal model (`isothermal_gas`) and then with the classical empirical Panhandle A transmission equation. Compressor sizing via `isentropic_work_compression` is demonstrated at the end.
@@ -166,7 +166,7 @@ The available empirical transmission models are:
 
 ## Isentropic Compression Work
 
-When the pipeline delivers gas to a compressor station that must boost pressure back toward the inlet value, the shaft work can be estimated with `isentropic_work_compression`. The function returns J per kilogram of gas and solves for any one of T1, P1, P2, W, or eta.
+When the pipeline delivers gas to a compressor station that must boost pressure back toward the inlet value, the shaft work can be estimated with `isentropic_work_compression`. The function returns work in **J/mol** and solves for any one of T1, P1, P2, W, or eta.
 
 ```python
 def isentropic_work_compression(
@@ -195,16 +195,19 @@ W = isentropic_work_compression(
     P2=P1,        # compressor discharge = pipeline inlet pressure
     eta=0.85,
 )
-print(f'Compression work : {W:.0f} J/kg')
+print(f'Compression work : {W:.0f} J/mol')
 
 # Total compressor power for a 2 kg/s stream
-m = 2.0   # kg/s (same as pipeline mass flow)
-power_kW = W * m / 1e3
-print(f'Compressor power : {power_kW:.2f} kW')
+# W is in J/mol; convert using molar mass of gas (SG=0.693 vs air => M ≈ 20.1 g/mol)
+M_gas = 0.693 * 28.97e-3   # kg/mol  (SG × molar mass of air)
+m = 2.0                     # kg/s mass flow rate
+n_dot = m / M_gas           # mol/s molar flow rate
+power_kW = W * n_dot / 1e3
+print(f'Compressor power : {power_kW:.1f} kW')
 ```
 
 <Tip>
-  Call `isentropic_T_rise_compression(P1=P2, P2=P1_target, T1=288, k=1.3, eta=0.85)` to estimate the outlet temperature after compression. This is important for downstream cooling-system sizing and for recalculating the gas density entering the next pipe section.
+  Call `isentropic_T_rise_compression(T1=288, P1=P2, P2=P1, k=1.3, eta=0.85)` to estimate the outlet temperature after compression, where `P2` and `P1` are the pipeline outlet and inlet pressures respectively. The result is important for downstream cooling-system sizing and for recalculating the gas density entering the next pipe section.
 </Tip>
 
 <CardGroup cols={2}>

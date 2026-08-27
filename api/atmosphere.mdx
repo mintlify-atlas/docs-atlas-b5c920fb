@@ -1,7 +1,7 @@
 ---
-title: "Atmospheric Models and Solar Calculations — fluids.atmosphere"
+title: "Atmospheric Property Models — fluids.atmosphere Module"
 sidebarTitle: "Atmosphere"
-description: "Reference for atmospheric property models in fluids.atmosphere — US Standard Atmosphere 1976, NRLMSISE-00, and solar irradiation calculations including sunrise/sunset."
+description: "Atmospheric models in fluids.atmosphere — US Standard Atmosphere 1976, NRLMSISE-00, solar position, irradiation, airmass, and sunrise/sunset functions."
 ---
 
 The `fluids.atmosphere` module provides empirical models for computing physical properties of Earth's atmosphere across a wide range of altitudes, from below sea level up to 1000 km. Engineers use these models in aeronautics, aerospace, HVAC design, site-specific fluid property estimation, and solar energy calculations. The module covers two distinct atmospheric models — the classical US Standard Atmosphere 1976 for troposphere and stratosphere work, and the more modern NRLMSISE-00 model for high-altitude and space applications — along with a complete suite of solar position and irradiation functions.
@@ -192,7 +192,7 @@ for species, z in zip(atm_meso.components, atm_meso.zs):
 
 ## Solar Position and Irradiation
 
-The atmosphere module wraps the `pvlib` library to expose solar geometry and irradiation calculations. These functions require `pvlib` to be installed (`pip install pvlib`). They are useful for solar panel siting, daylighting design, and any application where the position of the sun or incident radiation on a surface matters.
+The atmosphere module includes solar geometry and irradiation calculations based on the Reda and Andreas (2004) SPA algorithm, vendored directly into `fluids`. The solar position, sunrise/sunset, and Earth–Sun distance functions require no external dependencies. Only `solar_irradiation` requires the optional `pvlib` library (`pip install pvlib`) for access to irradiance models and the Linke turbidity dataset. These functions are useful for solar panel siting, daylighting design, and any application where the position of the sun or incident radiation on a surface matters.
 
 ### `solar_position`
 
@@ -279,14 +279,14 @@ Returns `(poa_global, poa_direct, poa_diffuse, poa_sky_diffuse, poa_ground_diffu
 
 ### `earthsun_distance`
 
-Returns the Earth–Sun distance in astronomical units (AU) as a function of date and time, using the Reda and Andreas (2004) solar position algorithm.
+Returns the Earth–Sun distance in meters as a function of date and time, using the Reda and Andreas (2004) solar position algorithm.
 
 **Signature:**
 ```python
 earthsun_distance(moment) -> float
 ```
 
-Returns Earth–Sun distance in AU (approximately 0.983 AU at perihelion in January, 1.017 AU at aphelion in July).
+Returns Earth–Sun distance in **meters** (approximately 1.471 × 10¹¹ m at perihelion in January, 1.521 × 10¹¹ m at aphelion in July).
 
 ### Solar position and sunrise example
 

@@ -1,7 +1,7 @@
 ---
-title: "Two-Phase Void Fraction Correlations — fluids.two_phase_voidage"
+title: "Void Fraction Correlations — fluids.two_phase_voidage"
 sidebarTitle: "Void Fraction"
-description: "Reference for void fraction and liquid holdup correlations in fluids.two_phase_voidage — Homogeneous, Lockhart-Martinelli, Chisholm, Rouhani-Axelsson, and more."
+description: "Void fraction and liquid holdup correlations in fluids.two_phase_voidage — homogeneous, Chisholm, Rouhani-Axelsson, drift-flux, and 25+ other methods."
 ---
 
 Void fraction (α) is the cross-sectional area fraction occupied by the gas phase in a two-phase flow. It is a fundamental quantity that appears in every pressure-drop model that distinguishes gravitational from frictional losses, and it determines the in-situ inventory of each phase in a pipe or vessel. The `fluids.two_phase_voidage` module collects over twenty peer-reviewed correlations, ranging from the simple homogeneous model to sophisticated drift-flux approaches, together with a unified dispatcher (`liquid_gas_voidage`) and utility functions for mixture density and two-phase viscosity.
@@ -396,6 +396,51 @@ Woldesemayat_Ghajar(
 ```
 
 Woldesemayat and Ghajar (2007) general drift-flux correlation with inclination support. Requires surface tension, pressure, and pipe angle.
+
+---
+
+### `Kopte_Newell_Chato`
+
+```python
+Kopte_Newell_Chato(x, rhol: float, rhog: float, m: float, D: float, g: float = 9.80665) -> float
+```
+
+Kopte, Newell and Chato (1995) correlation for void fraction based on the Froude rate parameter. Suitable for condensing refrigerant flows in horizontal tubes.
+
+---
+
+### `Sun_Duffey_Peng`
+
+```python
+Sun_Duffey_Peng(
+    x: float, rhol: float, rhog: float, sigma: float,
+    m: float, D: float, P: float, Pc: float,
+    g: float = 9.80665
+) -> float
+```
+
+Sun, Duffey and Peng (1994) drift-flux model that incorporates reduced pressure via the ratio `P/Pc`. Requires surface tension, operating pressure, and critical pressure.
+
+---
+
+## Lockhart–Martinelli Parameter
+
+### `Lockhart_Martinelli_Xtt`
+
+```python
+Lockhart_Martinelli_Xtt(
+    x: float, rhol: float, rhog: float,
+    mul: float, mug: float,
+    pow_x: float = 0.9,
+    pow_rho: float = 0.5,
+    pow_mu: float = 0.1,
+    n: float | None = None
+) -> float
+```
+
+Computes the Lockhart–Martinelli `Xtt` two-phase flow parameter, widely used as a correlating variable in void fraction and heat-transfer models. The default exponents correspond to the turbulent–turbulent flow case. Alternatively, if the Blasius friction exponent `n` is provided, the viscosity and quality exponents are derived from it automatically.
+
+$$X_{tt} = \left(\frac{1-x}{x}\right)^{0.9} \left(\frac{\rho_g}{\rho_l}\right)^{0.5}\left(\frac{\mu_l}{\mu_g}\right)^{0.1}$$
 
 ---
 

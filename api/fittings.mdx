@@ -1,5 +1,5 @@
 ---
-title: "Pipe Fittings Loss Coefficients — fluids.fittings"
+title: "Pipe Fittings K-Factor Reference — fluids.fittings Module"
 sidebarTitle: "Fittings"
 description: "K-factor reference for pipe fittings — entrances, exits, bends, contractions, diffusers, Crane valves, Kv/Cv, and Hooper 2K / Darby 3K Re-based methods."
 ---
@@ -277,6 +277,89 @@ print(f'Gate valve (open) K    = {K_gate:.4f}')
 print(f'Globe valve K          = {K_globe:.4f}')
 print(f'Ball valve (open) K    = {K_ball_o:.4f}')
 print(f'Swing check valve K    = {K_check:.4f}')
+```
+
+### Butterfly and plug valves
+
+```python
+K_butterfly_valve_Crane(D, fd=None, style=0) -> float
+K_plug_valve_Crane(D1, D2, angle, fd=None, style=0) -> float
+```
+
+`K_butterfly_valve_Crane` takes a single pipe diameter `D` (metres) and `style`: 0 = centric, 1 = double-offset, 2 = triple-offset. The N coefficient changes with pipe size — automatically selected by diameter range.
+
+`K_plug_valve_Crane` takes upstream bore `D1` and pipe diameter `D2` (metres), the taper `angle` (degrees), and `style`: 0 = straight-through, 1 = 3-way flow straight-through, 2 = 3-way flow 90°.
+
+### Stop-check valves
+
+```python
+K_globe_stop_check_valve_Crane(D1, D2, fd=None, style=0) -> float
+K_angle_stop_check_valve_Crane(D1, D2, fd=None, style=0) -> float
+```
+
+Both functions accept seat bore `D1` and pipe diameter `D2` (metres). `style` selects the valve subtype (0, 1, or 2), each with a different multiplier N per the Crane tables.
+
+### Minimum lift velocity — `v_lift_valve_Crane`
+
+`v_lift_valve_Crane` returns the minimum fluid velocity required to hold a check-valve disc fully open and prevent chattering.
+
+```python
+v_lift_valve_Crane(rho, D1=None, D2=None, style='swing check angled') -> float
+```
+
+`rho` is the fluid density in kg/m³. `D1` and `D2` (metres) are only needed for lift-type and stop-check styles that use the β² factor. `style` is one of:
+
+| Style string | D1/D2 needed? |
+|---|---|
+| `'swing check angled'` | No |
+| `'swing check straight'` | No |
+| `'swing check UL'` | No |
+| `'lift check straight'` | Yes |
+| `'lift check angled'` | Yes |
+| `'tilting check 5°'` | No |
+| `'tilting check 15°'` | No |
+| `'stop check globe 1'` / `'2'` / `'3'` | Yes |
+| `'stop check angle 1'` / `'2'` / `'3'` | Yes |
+| `'foot valve poppet disc'` | No |
+| `'foot valve hinged disc'` | No |
+
+```python
+from fluids.fittings import v_lift_valve_Crane
+
+# Minimum velocity for an angled swing check valve in water (ρ=998 kg/m³)
+v_min = v_lift_valve_Crane(rho=998.2, style='swing check angled')
+print(f'Min lift velocity: {v_min:.4f} m/s')
+
+# Lift check valve — D1 and D2 required
+v_lift = v_lift_valve_Crane(rho=998.2, D1=0.0627, D2=0.0779, style='lift check straight')
+print(f'Lift check min velocity: {v_lift:.4f} m/s')
+```
+
+### Tee and wye junctions
+
+Four functions cover converging and diverging tees and wyes:
+
+```python
+K_branch_converging_Crane(D_run, D_branch, Q_run, Q_branch, angle=90.0) -> float
+K_run_converging_Crane(D_run, D_branch, Q_run, Q_branch, angle=90) -> float
+K_branch_diverging_Crane(D_run, D_branch, Q_run, Q_branch, angle=90) -> float
+K_run_diverging_Crane(D_run, D_branch, Q_run, Q_branch, angle=90) -> float
+```
+
+All four take run and branch diameters (metres), the respective volumetric flow rates (m³/s), and the branch angle in degrees (90 for a standard tee, < 90 for a wye). They return the K coefficient with respect to the combined flow velocity in the run.
+
+```python
+from fluids.fittings import K_branch_converging_Crane, K_run_converging_Crane
+
+# DN100 tee: 1135 L/min in run, 380 L/min from 90° branch
+D = 0.1023  # m — DN100 schedule 40 inner diameter
+Q_run    = 1135 / 60000  # m³/s
+Q_branch =  380 / 60000  # m³/s
+
+K_branch = K_branch_converging_Crane(D_run=D, D_branch=D, Q_run=Q_run, Q_branch=Q_branch)
+K_run    = K_run_converging_Crane(D_run=D, D_branch=D, Q_run=Q_run, Q_branch=Q_branch)
+print(f'Branch K = {K_branch:.4f}')
+print(f'Run K    = {K_run:.4f}')
 ```
 
 <Warning>

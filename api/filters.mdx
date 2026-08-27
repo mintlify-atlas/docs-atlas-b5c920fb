@@ -1,7 +1,7 @@
 ---
-title: "Filter and Screen Pressure Drop — fluids.filters"
+title: "Filter and Screen Loss Coefficients in fluids.filters"
 sidebarTitle: "Filters"
-description: "Reference for filter and mesh screen pressure drop correlations in fluids.filters — round wire screens, square-mesh screens, and perforated plates for gas and liquid service."
+description: "fluids.filters reference: loss coefficient correlations for round and square wire screens, open mesh nets, and grills from Blevins Applied Fluid Dynamics."
 ---
 
 The `fluids.filters` module provides loss coefficient (K) correlations for screens, grills, and perforated plates in ducted flow systems. All functions return the dimensionless loss coefficient K, defined such that the pressure drop is given by ΔP = K × (ρV²/2), where V is the approach velocity upstream of the screen. The correlations are drawn from Blevins (1984) *Applied Fluid Dynamics Handbook*.
@@ -206,7 +206,7 @@ print(f'Thin round grill K:  {K_thin:.4f}')
 # Thick round grill with friction
 K_thick = round_edge_grill(alpha=0.4, l=0.15, Dh=0.002, fd=0.0185)
 print(f'Thick round grill K: {K_thick:.5f}')
-# Thick round grill K: 9.67188
+# Thick round grill K: 9.67187
 ```
 
 ## Pressure Drop Calculation

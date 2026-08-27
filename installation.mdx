@@ -1,7 +1,7 @@
 ---
-title: "Installing fluids in Your Python Environment"
+title: "Installing the fluids Python Package via pip or conda"
 sidebarTitle: "Installation"
-description: "Install fluids via pip or conda. Covers optional dependencies (NumPy, SciPy, Numba, pint) and MicroPython compatibility for embedded environments."
+description: "Install fluids via pip or conda. Covers NumPy and SciPy requirements, optional Numba and pint packages, and MicroPython compatibility notes."
 ---
 
 fluids supports Python 3.9 and above on all major operating systems (Linux, macOS, Windows) and is available from both PyPI and conda-forge. A standard pip install is all that most users need; optional packages unlock unit-aware calculations and JIT acceleration for high-throughput workloads.
@@ -88,7 +88,7 @@ fluids supports Python 3.9 and above on all major operating systems (Linux, macO
     ```
 
     <Info>
-      There is no `pip install fluids[numba]` extras shortcut. Install Numba independently after installing fluids.
+      A `pip install fluids[numba]` extras shortcut is available. It installs Numba and the compatible `coverage` version in one step. You can also install Numba independently with `pip install numba`.
     </Info>
   </Accordion>
 

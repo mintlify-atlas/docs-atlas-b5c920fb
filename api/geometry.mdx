@@ -1,10 +1,65 @@
 ---
-title: "Tank and Vessel Geometry — fluids.geometry"
+title: "Tank and Vessel Geometry Calculations — fluids.geometry"
 sidebarTitle: "Geometry"
-description: "Reference for vessel volume and surface area calculations in fluids.geometry — horizontal and vertical tanks with conical, ellipsoidal, spherical, guppy, and torispherical heads."
+description: "Vessel volume and surface area in fluids.geometry — V_tank, V_from_h, SA_tank for tanks with conical, ellipsoidal, spherical, and torispherical heads."
 ---
 
 The `fluids.geometry` module provides exact analytical formulas for the volume and surface area of pressure vessels, storage tanks, and process vessels in all orientations. Engineers use these functions for two key tasks: **pressure vessel sizing** (computing the total capacity of a vessel from its geometric dimensions) and **inventory calculations** (computing how much fluid is present at a given fill level). The module supports all common head types — flat, conical, ellipsoidal, spherical, guppy, and torispherical — and provides both total-vessel functions and partial-fill functions that return volume as a function of liquid level height.
+
+---
+
+## High-Level Fill Functions
+
+### `V_from_h`
+
+Calculates the partially filled volume of a horizontal or vertical tank at a given liquid height. Uses the same parameter convention as `V_tank` but accepts the current fill height `h` and returns a single volume value. This is the most convenient function for real-time inventory calculations.
+
+```python
+V_from_h(h, D, L, horizontal=True, sideA=None, sideB=None,
+         sideA_a=0, sideB_a=0, sideA_f=None, sideA_k=None,
+         sideB_f=None, sideB_k=None) -> float
+```
+
+<ParamField path="h" type="float" required>
+  Height of the liquid in the tank [m]. Clamped to [0, total tank height] automatically.
+</ParamField>
+
+All other parameters are identical to `V_tank`. Returns `V` — fluid volume at height `h` [m³].
+
+```python
+from fluids.geometry import V_from_h
+
+# Horizontal vessel with torispherical heads: 50% fill
+V = V_from_h(h=1.2, D=2.4, L=8.0, horizontal=True,
+             sideA='torispherical', sideB='torispherical',
+             sideA_f=1.0, sideA_k=0.06,
+             sideB_f=1.0, sideB_k=0.06)
+print(f'Volume at 50% fill: {V:.3f} m³')
+```
+
+---
+
+### `SA_from_h`
+
+Calculates the wetted surface area of a tank at a given liquid height. Accepts the same parameters as `V_from_h`.
+
+```python
+SA_from_h(h, D, L, horizontal=True, sideA=None, sideB=None,
+          sideA_a=0, sideB_a=0, sideA_f=None, sideA_k=None,
+          sideB_f=None, sideB_k=None) -> float
+```
+
+Returns `SA` — wetted surface area at height `h` [m²]. Useful for heat transfer, insulation, and corrosion calculations on partially filled vessels.
+
+```python
+from fluids.geometry import SA_from_h
+
+SA = SA_from_h(h=1.2, D=2.4, L=8.0, horizontal=True,
+               sideA='torispherical', sideB='torispherical',
+               sideA_f=1.0, sideA_k=0.06,
+               sideB_f=1.0, sideB_k=0.06)
+print(f'Wetted area at 50% fill: {SA:.3f} m²')
+```
 
 ---
 
@@ -507,6 +562,33 @@ for pct in [10, 25, 50, 75, 90, 100]:
 <Note>
   `V_tank` returns the total volume only (not a partial fill). Use the `V_horiz_*` or `V_vertical_*` family of functions — combined with the appropriate head partial-fill function — to calculate volumes at arbitrary liquid levels.
 </Note>
+
+---
+
+## Additional Geometry Classes
+
+The following classes are also exported from `fluids.geometry` for advanced vessel and heat exchanger design. Each encapsulates full dimensional geometry including volume, surface area, and flow-path calculations.
+
+| Class | Description |
+|---|---|
+| `TANK` | Full-featured tank class combining `V_from_h`, `SA_from_h`, and head geometry into a single object. Accepts the same head parameters as `V_tank`. |
+| `HelicalCoil` | Coil geometry: diameter, pitch, length, number of turns, and heat transfer area. |
+| `PlateExchanger` | Plate-and-frame heat exchanger geometry including channel count, flow area, and enlargement factor. |
+| `AirCooledExchanger` | Air-cooled (fin-fan) exchanger geometry and tube layout. |
+| `HyperbolicCoolingTower` | Geometric model of a natural-draft hyperbolic cooling tower shell. |
+| `RectangularFinExchanger` | Rectangular fin compact heat exchanger geometry. |
+| `RectangularOffsetStripFinExchanger` | Offset strip fin variant of the compact heat exchanger. |
+
+```python
+from fluids.geometry import TANK
+
+# Create a full tank object — vertical, 2 m diameter, 5 m shell, ellipsoidal heads
+tank = TANK(D=2.0, L=5.0, horizontal=False,
+            sideA='ellipsoidal', sideB='ellipsoidal',
+            sideA_a=0.5, sideB_a=0.5)
+print(f'Total volume: {tank.V_total:.3f} m³')
+print(f'Volume at 50% fill: {tank.V_from_h(tank.h_max/2):.3f} m³')
+```
 
 ---
 

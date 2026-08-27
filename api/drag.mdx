@@ -1,7 +1,7 @@
 ---
 title: "Drag Coefficient and Terminal Velocity — fluids.drag"
 sidebarTitle: "Drag"
-description: "Reference for particle drag coefficient correlations and terminal velocity calculations in fluids.drag — Stokes, Barati, Clift, and 15+ methods for spheres and non-spherical particles."
+description: "Drag coefficient correlations and terminal velocity in fluids.drag — Stokes, Barati, Clift, and 15+ methods for sphere and non-spherical particle drag."
 ---
 
 The `fluids.drag` module provides over twenty correlations for computing the dimensionless drag coefficient **Cd** of a sphere moving through a fluid, along with solvers for terminal (settling) velocity and transient particle motion. These functions are fundamental to particle technology, sedimentation analysis, pneumatic conveying design, and multiphase flow simulation. Each correlation covers a defined Reynolds number range; the primary interface `drag_sphere` selects the best method automatically, or you may specify any named correlation directly.
@@ -64,7 +64,7 @@ Stokes(Re) -> float
 
 The classical analytical result for creeping-flow drag:
 
-```
+```text
 Cd = 24 / Re
 ```
 

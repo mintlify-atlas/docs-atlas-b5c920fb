@@ -1,7 +1,7 @@
 ---
-title: "Two-Phase Flow Pressure Drop — fluids.two_phase"
+title: "Two-Phase Gas-Liquid Pressure Drop — fluids.two_phase"
 sidebarTitle: "Two-Phase"
-description: "Reference for all two-phase gas-liquid pressure drop correlations in fluids.two_phase — Beggs-Brill, Friedel, Chisholm, Lockhart-Martinelli, and 15+ other methods."
+description: "Two-phase gas-liquid pressure drop correlations in fluids.two_phase — Beggs-Brill, Friedel, Chisholm, Lockhart-Martinelli, and 20+ methods."
 ---
 
 When gas and liquid flow simultaneously through a pipe, the pressure drop is governed by complex interactions between phases that cannot be captured by single-phase equations. The `fluids.two_phase` module provides over twenty peer-reviewed correlations for predicting this frictional pressure drop, along with separate functions for the acceleration and gravitational components. A high-level dispatcher (`two_phase_dP`) selects an appropriate method automatically or accepts an explicit method name, making it straightforward to compare results across correlations.
@@ -297,8 +297,20 @@ The following are also available and follow the same `(m, x, rhol, rhog, mul, mu
 | `Yu_France` | Yu et al. (2002), small-diameter tubes |
 | `Wang_Chiang_Lu` | Wang, Chiang & Lu (1997), refrigerant condensation |
 | `Hwang_Kim` | Hwang & Kim (2006), requires `sigma`; microchannel |
-| `Zhang_Hibiki_Mishima` | Zhang, Hibiki & Mishima (2010), requires `sigma` |
 | `Mishima_Hibiki` | Mishima & Hibiki (1996), narrow channel, requires `sigma` |
+
+### `Zhang_Hibiki_Mishima`
+
+```python
+Zhang_Hibiki_Mishima(
+    m: float, x: float, rhol: float, rhog: float,
+    mul: float, mug: float, sigma: float,
+    D: float, roughness: float = 0.0, L: float = 1.0,
+    flowtype: str = "adiabatic vapor"
+) -> float
+```
+
+Zhang, Hibiki and Mishima (2010) correlation for mini/micro-channel two-phase flow. Requires surface tension. The `flowtype` parameter selects the flow condition: `"adiabatic vapor"`, `"adiabatic bubble"`, or `"flow boiling"`.
 
 </Accordion>
 
@@ -385,3 +397,62 @@ print(f'X={X:.3f}, T={T:.3f}, F={F:.3f}, K={K:.3f}')
 <Tip>
 Use `Taitel_Dukler_regime` to pick an appropriate correlation: mechanistic models like `Beggs_Brill` are most reliable in the regime they were derived for, while methods like `Friedel` are designed for annular or intermittent horizontal flow.
 </Tip>
+
+---
+
+### `Mandhane_Gregory_Aziz_regime`
+
+```python
+Mandhane_Gregory_Aziz_regime(
+    m: float, x: float, rhol: float, rhog: float,
+    mul: float, mug: float, sigma: float, D: float
+) -> tuple[str, float, float]
+```
+
+Classifies the two-phase flow regime using the Mandhane, Gregory and Aziz (1974) flow map based on superficial liquid and gas velocities. Returns a tuple of `(regime, Vsl, Vsg)` where `regime` is one of:
+
+- `'elongated bubble'`
+- `'stratified'`
+- `'annular mist'`
+- `'slug'`
+- `'dispersed bubble'`
+- `'wave'`
+
+The superficial liquid velocity `Vsl` and superficial gas velocity `Vsg` (m/s) are also returned.
+
+---
+
+## Differential Pressure Components
+
+The functions below compute the acceleration and gravitational pressure drop per unit length for use in integration-based pipe-flow simulations. They complement `two_phase_dP_acceleration` and `two_phase_dP_gravitational`, which handle discrete segment calculations.
+
+### `two_phase_dP_dz_acceleration`
+
+```python
+two_phase_dP_dz_acceleration(
+    m: float, D: float,
+    x: float, rhol: float, rhog: float,
+    dv_dP_l: float, dv_dP_g: float,
+    dx_dP: float, dP_dL: float, dA_dL: float
+) -> float
+```
+
+Computes the acceleration component of pressure gradient (Pa/m) for two-phase flow in a varying cross-section pipe, suitable for use inside an ODE integrator. Requires the partial derivatives of liquid and gas specific volumes with respect to pressure, the derivative of quality with respect to pressure, the total pressure gradient, and the cross-sectional area gradient.
+
+$$-\left(\frac{\partial P}{\partial L}\right)_A = G^2\left[\left(\frac{1}{\rho_g} - \frac{1}{\rho_l}\right)\frac{\partial P}{\partial L}\frac{\partial x}{\partial P} + \frac{\partial P}{\partial L}\left(x\frac{\partial(1/\rho_g)}{\partial P} + (1-x)\frac{\partial(1/\rho_l)}{\partial P}\right)\right] - \frac{G^2}{\rho_\text{hom}}\frac{1}{A}\frac{\partial A}{\partial L}$$
+
+---
+
+### `two_phase_dP_dz_gravitational`
+
+```python
+two_phase_dP_dz_gravitational(
+    angle: float, alpha: float,
+    rhol: float, rhog: float,
+    g: float = 9.80665
+) -> float
+```
+
+Computes the gravitational component of pressure gradient (Pa/m) for two-phase flow at a given void fraction and pipe inclination. For use in differential (integration-based) calculations.
+
+$$-\left(\frac{dP}{dz}\right)_\text{grav} = [\alpha\rho_g + (1-\alpha)\rho_l]\,g\sin\theta$$

@@ -1,7 +1,7 @@
 ---
 title: "Saltation and Pneumatic Conveying — fluids.saltation"
 sidebarTitle: "Saltation"
-description: "Reference for saltation velocity correlations in fluids.saltation — minimum transport velocity for pneumatic conveying of solids in horizontal and vertical pipelines."
+description: "Saltation velocity correlations in fluids.saltation — minimum gas velocity for pneumatic conveying: Rizk, Matsumoto, Schade, Weber, and Geldart-Ling."
 ---
 
 Saltation is the critical phenomenon in horizontal pneumatic conveying where the gas velocity drops below the minimum required to keep solid particles fully suspended and moving as a dilute-phase stream. Below this **saltation velocity**, particles begin to deposit on the pipe bottom and form a sliding or stationary bed — a condition that can lead to blockages, increased pressure drop, and pipe wear. The `fluids.saltation` module provides seven published correlations for calculating this minimum transport velocity, each applicable to different particle sizes, loading ratios, and system conditions.
@@ -22,7 +22,7 @@ Calculates the saltation velocity using the Rizk (1973) correlation. Based on th
 
 The correlation relates the loading ratio μ to the saltation Froude number Frs through:
 
-```
+```text
 μ = (1 / 10^(1440·dp + 1.96)) · Frs^(1100·dp + 2.5)
 ```
 
@@ -66,7 +66,7 @@ Calculates the saltation velocity using the Matsumoto (1974) correlation. Recomm
 
 The correlation is:
 
-```
+```text
 μ = 0.448 · (ρp/ρg)^0.50 · (Frp/10)^{-1.75} · (Frs/10)^3
 ```
 
@@ -118,7 +118,7 @@ Matsumoto_1975(mp, rhop, dp, rhog, D, Vterminal=1) -> float
 
 Saltation velocity correlation from Matsumoto et al. (1975). Recommended for **coarse particles** (dp &gt; 0.3 mm). Uses updated empirical constants compared to the 1974 version:
 
-```
+```text
 μ = 1.11 · (ρp/ρg)^0.55 · (Frp/10)^{-2.3} · (Frs/10)^3
 ```
 
@@ -150,7 +150,7 @@ Saltation velocity from Matsumoto et al. (1977). This version uses a **critical 
 
 The critical diameter dp* is:
 
-```
+```text
 dp*/D = 1.39 · (ρp/ρg)^{-0.74}
 ```
 
@@ -177,7 +177,7 @@ Schade(mp, rhop, dp, rhog, D) -> float
 
 Saltation velocity from Schade (1987), as cited in multiple review papers. Does **not** require terminal velocity as input. The Froude number of saltation is related to the loading ratio, the pipe-to-particle diameter ratio, and the density ratio:
 
-```
+```text
 Frs = μ^0.11 · (D/dp)^0.025 · (ρp/ρg)^0.34
 ```
 

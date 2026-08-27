@@ -1,10 +1,10 @@
 ---
 title: "Dimensionless Numbers and Fluid Parameters in fluids"
 sidebarTitle: "Dimensionless Numbers"
-description: "fluids.core provides 30+ dimensionless numbers — Reynolds, Prandtl, Froude, Mach, Weber, and more — along with thermal and acoustic utility functions."
+description: "fluids.core provides 40+ dimensionless numbers — Reynolds, Prandtl, Froude, Mach, Weber, and more — along with thermal and acoustic utility functions."
 ---
 
-Dimensionless numbers are the backbone of fluid mechanics analysis. They allow engineers to characterize flow regimes, predict heat and mass transfer, design scaled experiments, and generalize results across different fluids and geometries. The `fluids.core` module implements more than 30 of these numbers, covering single-phase and two-phase flow, heat transfer, mass transfer, acoustics, and granular flow. All functions are also exported to the top-level `fluids` namespace, so you can import them directly with `from fluids import Reynolds, Prandtl, ...` or access them as `fluids.core.Reynolds(...)`.
+Dimensionless numbers are the backbone of fluid mechanics analysis. They allow engineers to characterize flow regimes, predict heat and mass transfer, design scaled experiments, and generalize results across different fluids and geometries. The `fluids.core` module implements more than 40 of these numbers, covering single-phase and two-phase flow, heat transfer, mass transfer, acoustics, and granular flow. All functions are also exported to the top-level `fluids` namespace, so you can import them directly with `from fluids import Reynolds, Prandtl, ...` or access them as `fluids.core.Reynolds(...)`.
 
 ## Available Dimensionless Numbers
 
@@ -21,7 +21,7 @@ fluids implements the following dimensionless groups, all accessible from `fluid
     `Schmidt`, `Sherwood`, `Lewis`, `Fourier_mass`, `Peclet_mass`
   </Card>
   <Card title="Multiphase & Interfacial">
-    `Weber`, `Bond`, `Capillary`, `Ohnesorge`, `Suratman`, `Morton`, `Confinement`, `Boiling`
+    `Weber`, `Bond`, `Eotvos`, `Capillary`, `Ohnesorge`, `Suratman`, `Morton`, `Confinement`, `Boiling`
   </Card>
   <Card title="Buoyancy & Natural Convection">
     `Grashof`, `Rayleigh`, `Archimedes`

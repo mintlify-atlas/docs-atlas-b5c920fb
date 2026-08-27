@@ -1,7 +1,7 @@
 ---
-title: "Control Valve Sizing per ISA/IEC Standards — fluids.control_valve"
+title: "Control Valve Sizing per IEC 60534 — fluids.control_valve"
 sidebarTitle: "Control Valve"
-description: "Reference for ISA/IEC control valve sizing in fluids.control_valve — liquid and gas Cv calculations, cavitation index, choking detection, and valve noise prediction."
+description: "fluids.control_valve reference: IEC 60534 liquid and gas Kv sizing, cavitation index, choked flow detection, flow coefficient conversion, and valve noise."
 ---
 
 The `fluids.control_valve` module implements the IEC 60534 / ISA-75.01.01 standard methodology for sizing control valves in both liquid and gas service. The central output is the valve flow coefficient Kv (metric) or Cv (US customary), which describes the valve's capacity. The module covers turbulent and laminar flow regimes, choked flow detection, piping geometry corrections, cavitation index calculation, and acoustic noise estimation per IEC 60534-8-3 and IEC 60534-8-4.
@@ -18,7 +18,7 @@ size_control_valve_l(
     FL: float = 0.9, Fd: float = 1,
     allow_choked: bool = True, allow_laminar: bool = True,
     full_output: bool = False
-) -> float
+) -> float | dict
 ```
 
 Calculates the required Kv (m³/hr at 1 bar drop) for a liquid control valve per IEC 60534-2-1. Handles turbulent flow, choked flow, laminar flow, and piping geometry corrections iteratively.
@@ -63,7 +63,7 @@ Calculates the required Kv (m³/hr at 1 bar drop) for a liquid control valve per
   If `True`, returns a dict with `Kv`, `Rev`, `choked`, `FL`, `FLP`, `FR`, `FP`, and `laminar`. Default `False`.
 </ParamField>
 
-**Returns** `Kv` — metric flow coefficient [m³/hr]. If `full_output=True`, returns a dict of intermediate values.
+**Returns** `Kv` — metric flow coefficient [m³/hr]. If `full_output=True`, returns a dict with keys `'Kv'`, `'Rev'`, `'choked'`, `'FL'`, `'FLP'`, `'FR'`, `'FP'`, and `'laminar'`.
 
 ```python
 from fluids import size_control_valve_l
@@ -85,7 +85,7 @@ print(f'Required Kv: {Kv:.1f} m³/hr')
 ```
 
 <Note>
-The function returns Kv, not Cv. To convert: Cv = Kv × 1.1561. Use `fluids.fittings.Kv_to_Cv` for this conversion.
+The function returns Kv, not Cv. To convert: Cv ≈ Kv × 1.1561. Use `convert_flow_coefficient` from this module for this conversion.
 </Note>
 
 ## Gas Valve Sizing
@@ -100,10 +100,10 @@ size_control_valve_g(
     FL: float = 0.9, Fd: float = 1, xT: float = 0.7,
     allow_choked: bool = True, allow_laminar: bool = True,
     full_output: bool = False
-) -> float
+) -> float | dict
 ```
 
-Calculates the required Kv for a gas or vapor control valve per IEC 60534-2-1. Gas flow conditions are at the valve inlet (standard volumetric flow rate at 0°C and 101.325 kPa).
+Calculates the required Kv for a gas or vapor control valve per IEC 60534-2-1. The gas volumetric flow rate `Q` must be at standard conditions (273.15 K, 1 atm).
 
 <ParamField path="T" type="float" required>
   Inlet gas temperature [K].
@@ -127,13 +127,13 @@ Calculates the required Kv for a gas or vapor control valve per IEC 60534-2-1. G
   Outlet pressure [Pa].
 </ParamField>
 <ParamField path="Q" type="float" required>
-  Volumetric flow rate at standard conditions (0°C, 1 atm) [m³/s].
+  Volumetric flow rate at standard conditions (273.15 K, 101.325 kPa) [m³/s].
 </ParamField>
 <ParamField path="xT" type="float">
   Pressure differential ratio factor at choked flow (typically 0.6–0.8). Default `0.7`.
 </ParamField>
 
-**Returns** `Kv` — metric flow coefficient [m³/hr].
+**Returns** `Kv` — metric flow coefficient [m³/hr]. If `full_output=True`, returns a dict with keys `'Kv'`, `'Rev'`, `'choked'`, `'Y'`, `'FR'`, `'FP'`, `'xTP'`, and `'laminar'`.
 
 ```python
 from fluids import size_control_valve_g
@@ -239,7 +239,7 @@ The module uses the metric Kv coefficient internally but provides conversion uti
 convert_flow_coefficient(flow_coefficient: float, old_scale: str, new_scale: str) -> float
 ```
 
-Converts between flow coefficient scales. Supported scales include `'Kv'`, `'Cv'`, `'Av'`, `'Qn'`, and `'Yd'`.
+Converts between flow coefficient scales. Supported scales: `'Kv'` (m³/hr at 1 bar), `'Cv'` (US customary), and `'Av'` (SI m²).
 
 ```python
 from fluids.control_valve import convert_flow_coefficient
@@ -258,7 +258,14 @@ print(f'Kv={Kv:.1f} → Cv={Cv:.1f}')
 Calculates A-weighted sound pressure level at 1 m pipe distance for liquid service per IEC 60534-8-4 (2015). Returns noise in decibels.
 
 ```python
-control_valve_noise_l_2015(m, P1, P2, Psat, rho, c, Kv, d, Di, FL, Fd, Fp, rho_pipe, c_pipe, t_pipe, ...)
+control_valve_noise_l_2015(
+    m: float, P1: float, P2: float, Psat: float, rho: float, c: float,
+    Kv: float, d: float, Di: float, FL: float, Fd: float,
+    t_pipe: float,
+    rho_pipe: float = 7800.0, c_pipe: float = 5000.0,
+    rho_air: float = 1.2, c_air: float = 343.0,
+    xFz: float | None = None, An: float = -4.6
+) -> float
 ```
 
 ### `control_valve_noise_g_2011`
@@ -266,7 +273,16 @@ control_valve_noise_l_2015(m, P1, P2, Psat, rho, c, Kv, d, Di, FL, Fd, Fp, rho_p
 Calculates A-weighted sound pressure level for gas/vapor service per IEC 60534-8-3 (2011). Returns noise in decibels.
 
 ```python
-control_valve_noise_g_2011(m, P1, P2, T1, rho, gamma, MW, Kv, d, Di, ...)
+control_valve_noise_g_2011(
+    m: float, P1: float, P2: float, T1: float, rho: float, gamma: float,
+    MW: float, Kv: float, d: float, Di: float,
+    t_pipe: float, Fd: float, FL: float | None,
+    FLP: float | None = None, FP: float | None = None,
+    rho_pipe: float = 7800.0, c_pipe: float = 5000.0,
+    P_air: float = 101325.0, rho_air: float = 1.2, c_air: float = 343.0,
+    An: float = -3.8, Stp: float = 0.2,
+    T2: float | None = None, beta: float = 0.93
+) -> float
 ```
 
 <Info>

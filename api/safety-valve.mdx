@@ -1,7 +1,7 @@
 ---
 title: "Safety Valve Sizing per API 520/521 — fluids.safety_valve"
 sidebarTitle: "Safety Valve"
-description: "Reference for pressure relief valve sizing in fluids.safety_valve — API 520 gas, steam, and liquid orifice area calculations, backpressure corrections, and noise estimation."
+description: "fluids.safety_valve reference: API 520 relief valve sizing for gas, steam, and liquid service, backpressure factors, standard sizes, and API 521 noise."
 ---
 
 The `fluids.safety_valve` module implements the API Standard 520 (Part 1 — Sizing and Selection) procedures for pressure relief valves (PRVs) and safety valves across three service types: gas/vapor, steam, and liquid. Both the 7th edition (older) and 10th edition formulations are supported via an `edition` parameter. The module also includes API 521 and VDI 3732 correlations for flare tip noise estimation.
@@ -294,13 +294,27 @@ print(f'Standard valve: size {letter}, area = {A_std*1e4:.2f} cm²')
 
 ## Noise Estimation
 
+### `API521_noise_graph`
+
+```python
+API521_noise_graph(P_ratio: float) -> float
+```
+
+Returns the reference sound pressure level at 30 m from a flare stack tip by reading the API 521 Figure 18 graph. Two log-linear segments are used, joined continuously at a pressure ratio of approximately 2.92.
+
+<ParamField path="P_ratio" type="float" required>
+  Ratio of relieving pressure to atmospheric pressure (P1/P2) [-]. Values less than 1 are clamped to 1.
+</ParamField>
+
+**Returns** `L` — sound pressure level at 30 m from the stack tip [dB].
+
 ### `API521_noise`
 
 ```python
 API521_noise(m: float, P1: float, P2: float, c: float, r: float) -> float
 ```
 
-Calculates the A-weighted sound pressure level at a specified distance from a flare stack tip, per the API 521 graphical method.
+Calculates the A-weighted sound pressure level at a specified distance from a flare stack tip, per the API 521 graphical method. Internally calls `API521_noise_graph` and then corrects for source power and distance.
 
 <ParamField path="m" type="float" required>
   Mass flow rate of relieving fluid [kg/s].

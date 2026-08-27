@@ -1,5 +1,5 @@
 ---
-title: "Two-Phase Flow Pressure Drop Calculations"
+title: "Two-Phase Gas-Liquid Pressure Drop: Beggs-Brill and Friedel"
 sidebarTitle: "Two-Phase Flow"
 description: "Worked example computing two-phase gas-liquid pressure drop in a horizontal pipe using the Beggs-Brill and Friedel correlations from fluids.two_phase."
 ---
@@ -44,12 +44,12 @@ def Beggs_Brill(
     angle: float,
     roughness: float = 0.0,
     L: float = 1.0,
-    g: float = g,
+    g: float = 9.80665,
     acceleration: bool = True,
 ) -> float: ...
 ```
 
-The function returns the total two-phase pressure drop in Pa over the pipe length `L`.
+The function returns the total two-phase pressure drop in Pa over the pipe length `L`. The `acceleration` parameter controls whether the original Beggs-Brill acceleration pressure drop term is included; it is normally negligible for horizontal flow.
 
 ```python
 from fluids import Beggs_Brill
@@ -211,7 +211,7 @@ The spread across correlations gives a practical uncertainty band. For conservat
       mul=1e-3, mug=1.8e-5,
       D=0.05, angle=0,
   )
-  print(f'Flow regime: {regime}')
+  print(f'Flow regime : {regime}')
   print(f'Martinelli X={X:.3f}, T={T:.3f}, F={F:.3f}, K={K:.3f}')
   ```
 
